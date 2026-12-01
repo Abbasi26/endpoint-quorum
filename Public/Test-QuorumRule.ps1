@@ -21,7 +21,7 @@ function Test-QuorumRule {
     .DESCRIPTION
         Checks every YAML rule in a directory (or one file) for the required fields,
         a valid severity, subject and id, duplicate ids, unknown facts (device facts for
-        device rules; directory.*, plan.*, lifecyclePolicy.*, lifecyclePolicySet.*, or
+        device rules; directory.*, plan.*, caPolicySet.*, lifecyclePolicy.*, lifecyclePolicySet.*, or
         agent.* facts for the matching subject), unknown operators,
         predicates without a value, and valueFrom references to parameters that do
         not exist. An unknown fact never matches at run time, so a typo would
@@ -80,6 +80,7 @@ function Test-QuorumRule {
             $known = $script:QuorumKnownFacts
             if ($rule.Subject -eq 'directoryObject') { $known = $script:QuorumDirectoryFacts }
             elseif ($rule.Subject -eq 'conditionalAccessPlan') { $known = $script:QuorumConditionalAccessPlanFacts }
+            elseif ($rule.Subject -eq 'conditionalAccessPolicySet') { $known = $script:QuorumConditionalAccessPolicySetFacts }
             elseif ($rule.Subject -eq 'lifecyclePolicy') { $known = $script:QuorumLifecyclePolicyFacts }
             elseif ($rule.Subject -eq 'lifecyclePolicySet') { $known = $script:QuorumLifecyclePolicySetFacts }
             elseif ($rule.Subject -eq 'agentIdentity') { $known = $script:QuorumAgentIdentityFacts }

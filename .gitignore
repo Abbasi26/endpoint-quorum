@@ -5,3 +5,5 @@ uploads/
 *.pfx.txt
 Quorum-RedactionMap.json
 .tmp/
+test-results/
+playwright-report/

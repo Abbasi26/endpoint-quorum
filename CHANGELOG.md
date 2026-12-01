@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added offline Conditional Access policy import through `-ConditionalAccessPolicyPath` or `conditionalAccessPolicies` in a combined inventory. Q019 reports when the export contains no enabled global device-code-flow block, identifies matching report-only policies in unredacted reports, and removes their names and ids from every redacted report format.
 - Added `Invoke-QuorumIdentityCheck` for offline JSON-export checks of the announced SMS/voice and `memberOf` retirements. It writes JSON, CSV, and Markdown findings, supports `-Demo`, `-Redact`, `-AsOf`, and `-FailOnSeverity`.
 - Added E003 to `Invoke-QuorumIdentityCheck`: Intune Windows security baseline profiles older than `-ExpectedWindowsBaseline` (default `26H2`), read from a `configurationPolicies` export via `-ConfigurationPoliciesPath`.
 - Added fictional identity exports and Pester coverage for the identity checks.

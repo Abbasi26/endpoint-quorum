@@ -1,0 +1,11 @@
+id: Q019
+title: Device-code flow is not globally blocked
+severity: high
+subject: conditionalAccessPolicySet
+description: No enabled Conditional Access policy in the provided export proves a global block of the device-code flow.
+whyItMatters: Device-code phishing can trick a user into approving a sign-in that an attacker started elsewhere, even when the user completes MFA.
+remediation: Review Conditional Access policies in the access console and confirm that an enabled policy blocks the device-code authentication flow for all users and applications.
+condition:
+  fact: caPolicySet.hasEnabledDeviceCodeBlock
+  op: eq
+  value: false

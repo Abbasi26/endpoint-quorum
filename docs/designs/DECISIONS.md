@@ -1,5 +1,14 @@
 # Design decisions
 
+## 2026-12-01: Device-code-flow block evidence
+
+**Design:** [2026-12-01-devicecode.md](2026-12-01-devicecode.md)
+
+- Q019 evaluates one fixed `conditionalAccessPolicySet` subject only when a policy source was explicitly provided; an explicit empty array therefore differs from an omitted source.
+- Policy exports are validated before collection normalization. Pagination markers, null roots, non-array values, and non-object elements fail closed.
+- Only a closed list of empty or unrestricted conditions proves global scope. Matching report-only policy metadata is projected to id, name, and state.
+- Redacted reports omit that metadata before rendering. The count, fixed `enabledForReportingButNotEnforced` state, and export-based assessment remain.
+
 ## 2026-11-03: `-FailOnCount` Minimum Finding Threshold
 
 **Design:** [2026-11-03-failoncount-mindestanzahl-an-findings-al.md](2026-11-03-failoncount-mindestanzahl-an-findings-al.md)

@@ -77,6 +77,17 @@ Invoke-Quorum -IntunePath .\managedDevices.json -EntraPath .\devices.json -Defen
 
 Each file can be a plain JSON array or a raw API page with a `value` array, so you can save the response as it is. Leave a source out and the report marks it as not provided. For one combined file in the shape of `data/demo-inventory.json`, use `-InventoryPath`. Every import path also accepts a gzip-compressed file (for example `managedDevices.json.gz`); Quorum recognises gzip by its content, not by the file name. `-AsOf` sets the reference time for the age facts (default: the inventory `asOf`, or now).
 
+### Device-code flow block
+
+Rule Q019 checks a saved Conditional Access policy export for an enabled policy that blocks the device-code authentication flow for all users and applications. This matters because device-code phishing can lead a user to approve an attacker-started sign-in; completing MFA does not by itself prove that the user started the flow. The check is conservative and export-based: scoped policies, unknown conditions, incomplete pages, and report-only policies do not prove active global enforcement.
+
+```powershell
+# Read-only export: GET https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies
+Invoke-Quorum -ConditionalAccessPolicyPath .\policies.json -RulesPath .\rules\Q019-device-code-not-blocked.yaml
+```
+
+The file must be a JSON array or a response object with a `value` array and no `@odata.nextLink`. A combined inventory uses a direct `conditionalAccessPolicies` array. An explicit empty array produces one Q019 finding; an omitted source is not evaluated. Matching report-only policy names and ids appear in an unredacted report. With `-Redact`, those details are removed before all report formats are written, while their count and fixed report-only state remain. Blocking this flow can prevent legitimate device-code sign-ins, including Quorum's delegated live sign-in.
+
 ### Dynamic groups and administrative units (memberOf)
 
 Since 3 November 2026, dynamic groups and dynamic administrative units whose rule uses the `memberOf` operator no longer update and keep their last known members ([Microsoft Learn](https://learn.microsoft.com/en-us/entra/identity/users/groups-dynamic-rule-member-of)). Rule Q013 finds them in an export:
@@ -117,7 +128,7 @@ Invoke-Quorum -ConditionalAccessPlanPath .\plans.json
 Invoke-Quorum -LifecyclePolicyPath .\lifecyclePolicies.json -AgentIdentityPath .\agentIdentities.json
 ```
 
-These arrays can also live in an inventory file as `conditionalAccessPlans`, `lifecyclePolicies`, and `agentIdentities`. The live collection does not read them, so it still requests only the device permissions in the table below.
+These arrays can also live in an inventory file as `conditionalAccessPlans`, `conditionalAccessPolicies`, `lifecyclePolicies`, and `agentIdentities`. The live collection does not read them, so it still requests only the device permissions in the table below.
 
 ## Gate a scheduled run
 
@@ -126,11 +137,11 @@ These arrays can also live in an inventory file as `conditionalAccessPlans`, `li
 `-FailOnCount` fails the run when the finding count reaches this threshold. With `-FailOnSeverity` it counts only findings at that severity or worse; alone it counts all findings.
 
 ```powershell
-Invoke-Quorum -Demo -FailOnSeverity high       # throws: the demo has 20 high findings
+Invoke-Quorum -Demo -FailOnSeverity high       # throws: the demo has 21 high findings
 Invoke-Quorum -Demo -FailOnSeverity critical   # passes
-Invoke-Quorum -Demo -FailOnCount 44            # throws: demo has 44 total findings
-Invoke-Quorum -Demo -FailOnCount 45            # passes
-Invoke-Quorum -Demo -FailOnSeverity high -FailOnCount 10  # throws: 20 high >= 10
+Invoke-Quorum -Demo -FailOnCount 45            # throws: demo has 45 total findings
+Invoke-Quorum -Demo -FailOnCount 46            # passes
+Invoke-Quorum -Demo -FailOnSeverity high -FailOnCount 10  # throws: 21 high >= 10
 Invoke-Quorum -Demo -FailOnSeverity high -FailOnCount 25  # passes
 ```
 
@@ -235,7 +246,7 @@ Rules are YAML files in `rules/`. Each file needs:
 | `condition` | yes | `all`, `any`, `not`, or a `fact` predicate. |
 | `parameters` | no | Numbers or strings the condition can reference with `valueFrom`. |
 | `groupBy` | no | A fact name. Matching devices that share it become one finding. |
-| `subject` | no | `device` (default), `directoryObject`, `conditionalAccessPlan`, `lifecyclePolicy`, `lifecyclePolicySet`, or `agentIdentity`. Non-device subjects evaluate the matching export; they never join device matching. |
+| `subject` | no | `device` (default), `directoryObject`, `conditionalAccessPlan`, `conditionalAccessPolicySet`, `lifecyclePolicy`, `lifecyclePolicySet`, or `agentIdentity`. Non-device subjects evaluate the matching export; they never join device matching. |
 | `enabled` | no | `true` by default. `false` keeps the file but skips it. |
 
 A predicate looks like this:
@@ -290,6 +301,15 @@ Facts for `subject: conditionalAccessPlan` rules (from a plans export):
 | `plan.rulesExpanded` | The `rules` array was present on the plan. |
 | `plan.tagCount` | Number of tags, when `tags` was exported. |
 
+Facts for `subject: conditionalAccessPolicySet` rules (from a standalone policies export):
+
+| Fact | Meaning |
+| --- | --- |
+| `caPolicySet.hasEnabledDeviceCodeBlock` | At least one enabled policy matches the conservative global device-code block definition. |
+| `caPolicySet.reportOnlyDeviceCodeBlockCount` | Number of matching report-only policies. |
+| `caPolicySet.reportOnlyPolicies` | Stable, minimal projection of matching policy ids, names, and state; omitted from redacted reports. |
+| `caPolicySet.reportOnlyState`, `caPolicySet.assessment` | Fixed report-only state and export-based assessment text without source identifiers. |
+
 Facts for `subject: lifecyclePolicy` and `subject: lifecyclePolicySet` rules (from a lifecycle policies export):
 
 | Fact | Meaning |
@@ -335,6 +355,7 @@ Ages are whole days before the collection time. In `-Demo`, that time is the `as
 | Q016 | high | The lifecycle policies export has no enabled Agent ID lifecycle policy (guest policies are ignored). Graph v1.0. |
 | Q017 | high | An enabled agent identity has a `lifecycle` object, and `effectiveGoverningPolicy` is null. Needs an agent identity export with lifecycle expanded. Graph v1.0. |
 | Q018 | medium | An enabled agent identity has an empty `sponsors` collection. Needs an agent identity export with sponsors expanded. Graph v1.0. |
+| Q019 | high | No enabled exported policy proves a global block of the device-code flow. Matching report-only policies are listed unless the report is redacted. |
 
 Thresholds live in each file under `parameters`. Change the number there; you do not have to edit the engine.
 
@@ -360,7 +381,7 @@ Import-Module Pester -RequiredVersion 5.9.1
 Invoke-Pester ./tests
 ```
 
-The suite has 83 Pester tests. They cover matching, the rule files, collector normalization, device classification, and redaction. They use the demo inventory and small in-memory records. They do not sign in.
+The suite has 128 Pester tests. They cover matching, the rule files, collector normalization, device classification, Conditional Access exports, and redaction. They use the demo inventory and small in-memory records. They do not sign in.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs that suite on `ubuntu-latest` with PowerShell 7.6 LTS and 7.7, and on `windows-latest` with PowerShell 7.6 LTS, 7.7, and Windows PowerShell 5.1.
 
@@ -402,8 +423,8 @@ Import-Module ./Quorum.psd1
 
 ## Kurzfassung
 
-Quorum liest den Gerätezustand aus Intune, Entra ID und Microsoft Defender for Endpoint nur lesend ein. Es ordnet die Datensätze über die Entra-Geräte-ID einander zu, sonst über den Hostnamen, und bewertet die Sicherheit des Treffers. Widersprüche zwischen den Quellen werden als Befunde gemeldet: zum Beispiel ein Gerät, das in Intune konform ist, obwohl Defender es seit vielen Tagen nicht gesehen hat, oder ein aktiviertes Entra-Objekt ohne Intune-Eintrag.
+Quorum liest Geräte- und optionale Richtlinienexporte nur lesend ein. Es ordnet Gerätedatensätze über die Entra-Geräte-ID einander zu, sonst über den Hostnamen, und bewertet die Sicherheit des Treffers. Widersprüche zwischen den Quellen werden als Befunde gemeldet. Q019 erkennt zusätzlich, wenn der bereitgestellte Conditional-Access-Bestand keine aktivierte globale Sperre des Gerätecode-Flows nachweist.
 
-Der Einstieg braucht kein Netzwerk: `Import-Module ./Quorum.psd1` und `Invoke-Quorum -Demo`. Dabei entsteht ein HTML-Bericht, eine Markdown-Zusammenfassung sowie CSV und JSON. Mit `-Redact` werden Hostnamen, Namen, UPNs und IP-Adressen innerhalb eines Laufs gleichbleibend pseudonymisiert. Berichte bleiben lokal. Quorum sendet keine Telemetrie und fordert keine Schreibrechte an. Zusätzlich zu den Geräteregeln werten Q013 bis Q018 optionale Exporte aus: dynamische Gruppen und administrative Einheiten, Conditional-Access-Policy-Plans (Vorschau, Microsoft Graph beta) sowie Agent-ID-Identitäten und deren Lifecycle-Richtlinien (Microsoft Graph v1.0). Die Live-Sammlung liest diese Objekte nicht. Nicht enthalten: MECM, Konfigurationsdrift, Richtlinien als Code und eine Simulation des bedingten Zugriffs.
+Der Einstieg braucht kein Netzwerk: `Import-Module ./Quorum.psd1` und `Invoke-Quorum -Demo`. Dabei entsteht ein HTML-Bericht, eine Markdown-Zusammenfassung sowie CSV und JSON. Mit `-Redact` werden Hostnamen, Namen, UPNs und IP-Adressen innerhalb eines Laufs gleichbleibend pseudonymisiert. Berichte bleiben lokal. Quorum sendet keine Telemetrie und fordert keine Schreibrechte an. Zusätzlich zu den Geräteregeln werten Q013 bis Q019 optionale Exporte aus: dynamische Gruppen und administrative Einheiten, Conditional-Access-Policy-Plans und eigenständige Richtlinien sowie Agent-ID-Identitäten und deren Lifecycle-Richtlinien. Die Live-Sammlung liest diese Objekte nicht. Nicht enthalten: MECM, Konfigurationsdrift, Richtlinien als Code und eine Simulation des bedingten Zugriffs.
 
 `Invoke-QuorumIdentityCheck` prüft gespeicherte Graph-Exporte ebenfalls offline. Es meldet MFA-Registrierungen, die nur SMS oder Sprache verwenden und ab dem 1. Februar 2027 betroffen sind, sowie dynamische Gruppen und administrative Einheiten mit `memberOf`, die nach dem 3. November 2026 nicht mehr aktualisiert werden. Außerdem meldet es Intune-Sicherheitsbaselines für Windows, deren Version älter als 26H2 ist (einstellbar mit `-ExpectedWindowsBaseline`). Die Funktion schreibt JSON, CSV und Markdown; `-Demo` nutzt nur fiktive Daten.

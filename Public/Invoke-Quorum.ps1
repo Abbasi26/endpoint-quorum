@@ -49,7 +49,7 @@ function Invoke-Quorum {
     .PARAMETER InventoryPath
         Evaluate an exported inventory offline. Same shape as data/demo-inventory.json:
         an object with intune, entra, and defender arrays of raw API objects, optional
-        groups, administrativeUnits, conditionalAccessPlans, lifecyclePolicies, and
+        groups, administrativeUnits, conditionalAccessPlans, conditionalAccessPolicies, lifecyclePolicies, and
         agentIdentities arrays, and an optional asOf timestamp. No sign-in, no network.
 
     .PARAMETER IntunePath
@@ -78,6 +78,11 @@ function Invoke-Quorum {
         inlined (GET .../plans/{id}/rules). This API is documented in Graph beta only; policy plans
         are a preview feature. Rules with subject: conditionalAccessPlan (such as Q014 and Q015)
         evaluate these objects. Live collection does not read plans.
+
+    .PARAMETER ConditionalAccessPolicyPath
+        Offline Conditional Access policies export (array or Graph page with value). Rules with
+        subject: conditionalAccessPolicySet (such as Q019) evaluate this export. Live collection
+        does not read policies and no sign-in is simulated.
 
     .PARAMETER LifecyclePolicyPath
         Offline Entra lifecycle policies export (array or Graph page with value), for example from
@@ -167,6 +172,7 @@ function Invoke-Quorum {
         [string]$GroupPath,
         [string]$AdministrativeUnitPath,
         [string]$ConditionalAccessPlanPath,
+        [string]$ConditionalAccessPolicyPath,
         [string]$LifecyclePolicyPath,
         [string]$AgentIdentityPath,
         [Nullable[datetime]]$AsOf,
@@ -181,7 +187,7 @@ function Invoke-Quorum {
     )
 
     $ErrorActionPreference = 'Stop'
-    $sourcePaths = [bool]($IntunePath -or $EntraPath -or $DefenderPath -or $GroupPath -or $AdministrativeUnitPath -or $ConditionalAccessPlanPath -or $LifecyclePolicyPath -or $AgentIdentityPath)
+    $sourcePaths = [bool]($IntunePath -or $EntraPath -or $DefenderPath -or $GroupPath -or $AdministrativeUnitPath -or $ConditionalAccessPlanPath -or $ConditionalAccessPolicyPath -or $LifecyclePolicyPath -or $AgentIdentityPath)
     $import = [bool]($InventoryPath -or $sourcePaths)
     if ($InventoryPath -and $sourcePaths) {
         throw 'Use -InventoryPath or the per-source path parameters, not both.'
@@ -228,10 +234,13 @@ function Invoke-Quorum {
     $directoryObjects = @()
     $haveDirectory = $false
     $caPlans = @()
+    $caPolicySets = @()
+    $caPolicyCount = 0
     $lifecyclePolicies = @()
     $lifecyclePolicySets = @()
     $agentIdentities = @()
     $havePlans = $false
+    $haveCaPolicies = $false
     $haveLifecyclePolicies = $false
     $haveAgents = $false
 
@@ -256,10 +265,13 @@ function Invoke-Quorum {
         }
         $gov = Read-QuorumGovernanceInventory -Inventory $inventory -AsOf $asOf
         $caPlans = $gov.Plans
+        $caPolicySets = $gov.CaPolicySets
+        $caPolicyCount = $gov.CaPolicyCount
         $lifecyclePolicies = $gov.Policies
         $lifecyclePolicySets = $gov.PolicySets
         $agentIdentities = $gov.Agents
         $havePlans = $gov.HavePlans
+        $haveCaPolicies = $gov.HaveCaPolicies
         $haveLifecyclePolicies = $gov.HavePolicies
         $haveAgents = $gov.HaveAgents
         $collectors = @(
@@ -293,10 +305,13 @@ function Invoke-Quorum {
             }
             $gov = Read-QuorumGovernanceInventory -Inventory $inventory -AsOf $asOf
             $caPlans = $gov.Plans
+            $caPolicySets = $gov.CaPolicySets
+            $caPolicyCount = $gov.CaPolicyCount
             $lifecyclePolicies = $gov.Policies
             $lifecyclePolicySets = $gov.PolicySets
             $agentIdentities = $gov.Agents
             $havePlans = $gov.HavePlans
+            $haveCaPolicies = $gov.HaveCaPolicies
             $haveLifecyclePolicies = $gov.HavePolicies
             $haveAgents = $gov.HaveAgents
         }
@@ -315,6 +330,12 @@ function Invoke-Quorum {
                 $havePlans = $true
                 $planItems = Get-QuorumExportItems (Read-QuorumExportFile -Path $ConditionalAccessPlanPath) $ConditionalAccessPlanPath
                 $caPlans = @(ConvertTo-QuorumConditionalAccessPlan -Plan $planItems)
+            }
+            if ($ConditionalAccessPolicyPath) {
+                $haveCaPolicies = $true
+                $policyItems = Get-QuorumConditionalAccessPolicyItems -Document (Read-QuorumExportFile -Path $ConditionalAccessPolicyPath) -Path $ConditionalAccessPolicyPath
+                $caPolicyCount = @($policyItems).Count
+                $caPolicySets = @(New-QuorumConditionalAccessPolicySet -Policy $policyItems)
             }
             if ($LifecyclePolicyPath) {
                 $haveLifecyclePolicies = $true
@@ -359,12 +380,15 @@ function Invoke-Quorum {
     }
 
     $devices = Merge-QuorumDevice -Record $records.ToArray()
-    $findings = Invoke-QuorumRule -Device $devices -Rule $rules -AsOf $asOf -DirectoryObject $directoryObjects -ConditionalAccessPlan $caPlans -LifecyclePolicy $lifecyclePolicies -LifecyclePolicySet $lifecyclePolicySets -AgentIdentity $agentIdentities
+    $findings = Invoke-QuorumRule -Device $devices -Rule $rules -AsOf $asOf -DirectoryObject $directoryObjects -ConditionalAccessPlan $caPlans -ConditionalAccessPolicySet $caPolicySets -LifecyclePolicy $lifecyclePolicies -LifecyclePolicySet $lifecyclePolicySets -AgentIdentity $agentIdentities
     if ($haveDirectory) {
         $collectors = @($collectors) + @([pscustomobject]@{ Source = 'Entra groups and AUs'; Records = @($directoryObjects); Error = $null })
     }
     if ($havePlans) {
         $collectors = @($collectors) + @([pscustomobject]@{ Source = 'Entra Conditional Access plans'; Records = @($caPlans); Error = $null })
+    }
+    if ($haveCaPolicies) {
+        $collectors = @($collectors) + @([pscustomobject]@{ Source = 'Entra Conditional Access policies'; Records = $(New-Object object[] $caPolicyCount); Error = $null })
     }
     if ($haveLifecyclePolicies) {
         $collectors = @($collectors) + @([pscustomobject]@{ Source = 'Entra Agent ID lifecycle policies'; Records = @($lifecyclePolicies); Error = $null })
@@ -438,15 +462,25 @@ function Read-QuorumGovernanceInventory {
     $policies = @()
     $sets = @()
     $agents = @()
+    $caPolicySets = @()
+    $caPolicyCount = 0
     $havePlans = $false
     $havePolicies = $false
     $haveAgents = $false
+    $haveCaPolicies = $false
     if ($null -eq $Inventory) {
-        return [pscustomobject]@{ Plans = $plans; Policies = $policies; PolicySets = $sets; Agents = $agents; HavePlans = $havePlans; HavePolicies = $havePolicies; HaveAgents = $haveAgents }
+        return [pscustomobject]@{ Plans = $plans; CaPolicySets = $caPolicySets; CaPolicyCount = $caPolicyCount; Policies = $policies; PolicySets = $sets; Agents = $agents; HavePlans = $havePlans; HaveCaPolicies = $haveCaPolicies; HavePolicies = $havePolicies; HaveAgents = $haveAgents }
     }
+    if ($Inventory.PSObject.Properties['@odata.nextLink']) { throw 'Conditional Access combined inventory cannot contain an @odata.nextLink pagination marker.' }
     if ($Inventory.PSObject.Properties['conditionalAccessPlans']) {
         $havePlans = $true
         $plans = @(ConvertTo-QuorumConditionalAccessPlan -Plan $Inventory.conditionalAccessPlans)
+    }
+    if ($Inventory.PSObject.Properties['conditionalAccessPolicies']) {
+        $haveCaPolicies = $true
+        $items = Get-QuorumConditionalAccessPolicyItems -Document $Inventory.conditionalAccessPolicies -Path 'conditionalAccessPolicies' -Combined
+        $caPolicyCount = @($items).Count
+        $caPolicySets = @(New-QuorumConditionalAccessPolicySet -Policy $items)
     }
     if ($Inventory.PSObject.Properties['lifecyclePolicies']) {
         $havePolicies = $true
@@ -458,7 +492,7 @@ function Read-QuorumGovernanceInventory {
         $haveAgents = $true
         $agents = @(ConvertTo-QuorumAgentIdentity -Identity $Inventory.agentIdentities -AsOf $AsOf)
     }
-    return [pscustomobject]@{ Plans = $plans; Policies = $policies; PolicySets = $sets; Agents = $agents; HavePlans = $havePlans; HavePolicies = $havePolicies; HaveAgents = $haveAgents }
+    return [pscustomobject]@{ Plans = $plans; CaPolicySets = $caPolicySets; CaPolicyCount = $caPolicyCount; Policies = $policies; PolicySets = $sets; Agents = $agents; HavePlans = $havePlans; HaveCaPolicies = $haveCaPolicies; HavePolicies = $havePolicies; HaveAgents = $haveAgents }
 }
 
 function Read-QuorumExportText {

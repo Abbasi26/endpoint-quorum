@@ -2368,6 +2368,27 @@
       "rules": []
     }
   ],
+  "conditionalAccessPolicies": [
+    {
+      "id": "ca-policy-report-only-001",
+      "displayName": "Report-only device code block",
+      "state": "enabledForReportingButNotEnforced",
+      "conditions": {
+        "users": {
+          "includeUsers": ["All"]
+        },
+        "applications": {
+          "includeApplications": ["All"]
+        },
+        "authenticationFlows": {
+          "transferMethods": ["deviceCodeFlow"]
+        }
+      },
+      "grantControls": {
+        "builtInControls": ["block"]
+      }
+    }
+  ],
   "lifecyclePolicies": [
     {
       "@odata.type": "#microsoft.graph.identityGovernance.agentIdentityLifecyclePolicy",

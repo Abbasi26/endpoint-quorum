@@ -27,7 +27,7 @@ function New-QuorumViewModel {
 
     $findingViews = New-Object System.Collections.Generic.List[object]
     foreach ($one in $findings) {
-        $view = ConvertTo-QuorumFindingView $one
+        $view = ConvertTo-QuorumFindingView $one $Redacted
         [void]$findingViews.Add($view)
         foreach ($id in @($view['quorumIds'])) {
             if ($deviceIndex.ContainsKey($id)) {
@@ -238,9 +238,10 @@ function Add-QuorumAgeSuffix {
 }
 
 function ConvertTo-QuorumFindingView {
-    param($Finding)
+    param($Finding, [bool]$Redacted)
     $evidence = New-Object System.Collections.Generic.List[object]
     foreach ($key in @($Finding.Evidence.Keys)) {
+        if ($Redacted -and $Finding.RuleId -eq 'Q019' -and $key -eq 'caPolicySet.reportOnlyPolicies') { continue }
         $evidence.Add([ordered]@{
             key   = [string]$key
             label = (Get-QuorumFactLabel $key)
