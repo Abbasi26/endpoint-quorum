@@ -63,7 +63,7 @@ function ConvertTo-QuorumRule {
     $subject = 'device'
     if ($Doc.Contains('subject') -and $null -ne $Doc['subject'] -and [string]$Doc['subject'] -ne '') {
         $subject = ([string]$Doc['subject']).Trim()
-        $known = @('device', 'directoryObject', 'conditionalAccessPlan', 'lifecyclePolicy', 'lifecyclePolicySet', 'agentIdentity')
+        $known = @('device', 'directoryObject', 'conditionalAccessPlan', 'conditionalAccessPolicySet', 'lifecyclePolicy', 'lifecyclePolicySet', 'agentIdentity')
         if ($known -cnotcontains $subject) {
             throw "Rule $($Doc['id']) has unknown subject '$subject'. Use: $($known -join ', ')."
         }
@@ -91,12 +91,13 @@ function ConvertTo-QuorumRule {
 }
 
 function Invoke-QuorumRule {
-    param($Device, $Rule, [datetime]$AsOf, $DirectoryObject, $ConditionalAccessPlan, $LifecyclePolicy, $LifecyclePolicySet, $AgentIdentity)
+    param($Device, $Rule, [datetime]$AsOf, $DirectoryObject, $ConditionalAccessPlan, $ConditionalAccessPolicySet, $LifecyclePolicy, $LifecyclePolicySet, $AgentIdentity)
 
     $rules = @($Rule | Where-Object { $_ -and $_.Enabled })
     $devices = @($Device | Where-Object { $_ })
     $directoryObjects = @($DirectoryObject | Where-Object { $_ })
     $plans = @($ConditionalAccessPlan | Where-Object { $_ })
+    $policySets = @($ConditionalAccessPolicySet | Where-Object { $_ })
     $lifecyclePolicies = @($LifecyclePolicy | Where-Object { $_ })
     $lifecyclePolicySets = @($LifecyclePolicySet | Where-Object { $_ })
     $agents = @($AgentIdentity | Where-Object { $_ })
@@ -104,7 +105,7 @@ function Invoke-QuorumRule {
     foreach ($one in $devices) {
         $factsById[$one.Id] = Get-QuorumFact -Device $one -AsOf $AsOf
     }
-    foreach ($group in @($directoryObjects, $plans, $lifecyclePolicies, $lifecyclePolicySets, $agents)) {
+    foreach ($group in @($directoryObjects, $plans, $policySets, $lifecyclePolicies, $lifecyclePolicySets, $agents)) {
         foreach ($one in $group) {
             $factsById[$one.Id] = $one.Facts
         }
@@ -118,6 +119,7 @@ function Invoke-QuorumRule {
             switch ($rule.Subject) {
                 'directoryObject'        { $subjects = $directoryObjects }
                 'conditionalAccessPlan'  { $subjects = $plans }
+                'conditionalAccessPolicySet' { $subjects = $policySets }
                 'lifecyclePolicy'        { $subjects = $lifecyclePolicies }
                 'lifecyclePolicySet'     { $subjects = $lifecyclePolicySets }
                 'agentIdentity'          { $subjects = $agents }
@@ -240,6 +242,9 @@ function New-QuorumEvidence {
         'agent.hasSponsors'           = $true
         'agent.hasEffectiveGoverningPolicy' = $true
         'agent.complianceIssueCount'  = $true
+        'caPolicySet.enforcingDeviceCodeBlockCount' = $true
+        'caPolicySet.reportOnlyDeviceCodeBlockCount' = $true
+        'caPolicySet.reportOnlyPolicies' = $true
     }
     foreach ($name in (Get-QuorumConditionFact $Condition)) { $wanted[$name] = $true }
     $ordered = [ordered]@{}

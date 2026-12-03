@@ -1,0 +1,11 @@
+id: Q019
+title: Device code flow has no unrestricted block
+severity: high
+subject: conditionalAccessPolicySet
+description: The export contains no enabled Conditional Access policy that blocks device code flow without additional restrictions.
+whyItMatters: Device code phishing can lead a person to approve an attacker-controlled sign-in code on a genuine sign-in page.
+remediation: Review Conditional Access policies in the access console and verify whether an unrestricted block is appropriate for the environment.
+condition:
+  fact: caPolicySet.enforcingDeviceCodeBlockCount
+  op: eq
+  value: 0

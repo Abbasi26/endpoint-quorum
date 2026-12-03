@@ -77,6 +77,20 @@ Invoke-Quorum -IntunePath .\managedDevices.json -EntraPath .\devices.json -Defen
 
 Each file can be a plain JSON array or a raw API page with a `value` array, so you can save the response as it is. Leave a source out and the report marks it as not provided. For one combined file in the shape of `data/demo-inventory.json`, use `-InventoryPath`. Every import path also accepts a gzip-compressed file (for example `managedDevices.json.gz`); Quorum recognises gzip by its content, not by the file name. `-AsOf` sets the reference time for the age facts (default: the inventory `asOf`, or now).
 
+### Device-code flow policy check
+
+Device-code phishing can lead someone to approve an attacker-controlled code on a genuine sign-in page. Q019 checks a saved standalone Conditional Access policy export and reports when it cannot prove that an enabled policy blocks `deviceCodeFlow` for all users and resources without exclusions or extra filters. Matching report-only policies appear as evidence.
+
+```powershell
+# GET /v1.0/identity/conditionalAccess/policies, including conditions and grantControls
+Invoke-Quorum -ConditionalAccessPolicyPath .\policies.json
+Invoke-Quorum -InventoryPath .\inventory.json -ConditionalAccessPolicyPath .\policies.json
+```
+
+The standalone-policy endpoint is v1.0 and differs from the beta policy-plan endpoint below. A combined inventory may instead contain a `conditionalAccessPolicies` array. Do not provide that array and `-ConditionalAccessPolicyPath` together. Missing policy data skips Q019; an explicit empty array is evaluated and produces a finding.
+
+Blocking device-code flow can prevent legitimate sign-ins, including Quorum's delegated live collection. Review usage before enforcing a policy. Certificate sign-in is the non-device-code alternative already supported by `Invoke-Quorum`.
+
 ### Dynamic groups and administrative units (memberOf)
 
 Since 3 November 2026, dynamic groups and dynamic administrative units whose rule uses the `memberOf` operator no longer update and keep their last known members ([Microsoft Learn](https://learn.microsoft.com/en-us/entra/identity/users/groups-dynamic-rule-member-of)). Rule Q013 finds them in an export:
@@ -126,10 +140,10 @@ These arrays can also live in an inventory file as `conditionalAccessPlans`, `li
 `-FailOnCount` fails the run when the finding count reaches this threshold. With `-FailOnSeverity` it counts only findings at that severity or worse; alone it counts all findings.
 
 ```powershell
-Invoke-Quorum -Demo -FailOnSeverity high       # throws: the demo has 20 high findings
+Invoke-Quorum -Demo -FailOnSeverity high       # throws: the demo has 21 high findings
 Invoke-Quorum -Demo -FailOnSeverity critical   # passes
-Invoke-Quorum -Demo -FailOnCount 44            # throws: demo has 44 total findings
-Invoke-Quorum -Demo -FailOnCount 45            # passes
+Invoke-Quorum -Demo -FailOnCount 45            # throws: demo has 45 total findings
+Invoke-Quorum -Demo -FailOnCount 46            # passes
 Invoke-Quorum -Demo -FailOnSeverity high -FailOnCount 10  # throws: 20 high >= 10
 Invoke-Quorum -Demo -FailOnSeverity high -FailOnCount 25  # passes
 ```
@@ -235,7 +249,7 @@ Rules are YAML files in `rules/`. Each file needs:
 | `condition` | yes | `all`, `any`, `not`, or a `fact` predicate. |
 | `parameters` | no | Numbers or strings the condition can reference with `valueFrom`. |
 | `groupBy` | no | A fact name. Matching devices that share it become one finding. |
-| `subject` | no | `device` (default), `directoryObject`, `conditionalAccessPlan`, `lifecyclePolicy`, `lifecyclePolicySet`, or `agentIdentity`. Non-device subjects evaluate the matching export; they never join device matching. |
+| `subject` | no | `device` (default), `directoryObject`, `conditionalAccessPlan`, `conditionalAccessPolicySet`, `lifecyclePolicy`, `lifecyclePolicySet`, or `agentIdentity`. Non-device subjects evaluate the matching export; they never join device matching. |
 | `enabled` | no | `true` by default. `false` keeps the file but skips it. |
 
 A predicate looks like this:
@@ -290,6 +304,14 @@ Facts for `subject: conditionalAccessPlan` rules (from a plans export):
 | `plan.rulesExpanded` | The `rules` array was present on the plan. |
 | `plan.tagCount` | Number of tags, when `tags` was exported. |
 
+Facts for `subject: conditionalAccessPolicySet` rules (from a standalone policies export):
+
+| Fact | Meaning |
+| --- | --- |
+| `caPolicySet.enforcingDeviceCodeBlockCount` | Enabled unrestricted device-code-flow blocks. |
+| `caPolicySet.reportOnlyDeviceCodeBlockCount` | Matching policies in report-only state. |
+| `caPolicySet.reportOnlyPolicies` | Matching report-only policy ids and display names, sorted by id. |
+
 Facts for `subject: lifecyclePolicy` and `subject: lifecyclePolicySet` rules (from a lifecycle policies export):
 
 | Fact | Meaning |
@@ -335,6 +357,7 @@ Ages are whole days before the collection time. In `-Demo`, that time is the `as
 | Q016 | high | The lifecycle policies export has no enabled Agent ID lifecycle policy (guest policies are ignored). Graph v1.0. |
 | Q017 | high | An enabled agent identity has a `lifecycle` object, and `effectiveGoverningPolicy` is null. Needs an agent identity export with lifecycle expanded. Graph v1.0. |
 | Q018 | medium | An enabled agent identity has an empty `sponsors` collection. Needs an agent identity export with sponsors expanded. Graph v1.0. |
+| Q019 | high | No enabled, unrestricted policy in the supplied standalone Conditional Access export blocks device-code flow for all users and resources. |
 
 Thresholds live in each file under `parameters`. Change the number there; you do not have to edit the engine.
 
@@ -360,7 +383,7 @@ Import-Module Pester -RequiredVersion 5.9.1
 Invoke-Pester ./tests
 ```
 
-The suite has 83 Pester tests. They cover matching, the rule files, collector normalization, device classification, and redaction. They use the demo inventory and small in-memory records. They do not sign in.
+The suite has 123 Pester tests. They cover matching, the rule files, collector normalization, device classification, policy exports, and redaction. They use the demo inventory and small in-memory records. They do not sign in.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs that suite on `ubuntu-latest` with PowerShell 7.6 LTS and 7.7, and on `windows-latest` with PowerShell 7.6 LTS, 7.7, and Windows PowerShell 5.1.
 

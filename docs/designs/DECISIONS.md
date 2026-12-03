@@ -1,5 +1,15 @@
 # Design decisions
 
+## 2026-12-03: Device-code flow policy evidence
+
+**Design:** [2026-12-03-devicecode.md](2026-12-03-devicecode.md)
+
+- Q019 evaluates one `conditionalAccessPolicySet` per supplied source; an absent source is not evaluated, while an explicit empty array produces one finding.
+- Only one enabled, unrestricted block for all users and resources proves coverage. Report-only policies are sorted evidence and never suppress Q019.
+- Raw policies remain outside device matching and determine the policy source record count.
+- A separate policy export may accompany an inventory only when that inventory has no `conditionalAccessPolicies` property; duplicate sources and malformed wrappers are rejected.
+- Policy display names are treated as sensitive report values during redaction.
+
 ## 2026-11-03: `-FailOnCount` Minimum Finding Threshold
 
 **Design:** [2026-11-03-failoncount-mindestanzahl-an-findings-al.md](2026-11-03-failoncount-mindestanzahl-an-findings-al.md)

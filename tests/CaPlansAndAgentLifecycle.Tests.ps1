@@ -164,18 +164,21 @@ Describe 'Demo inventory for policy plans and Agent ID' {
     It 'reports the expected demo findings without changing the device count' {
         $r = Invoke-Quorum -Demo -OutputPath (Join-Path $script:Work 'demo') 6>$null
         $r.DeviceCount | Should -Be 51
-        $r.FindingCount | Should -Be 44
+        $r.FindingCount | Should -Be 45
         @($r.Findings | Where-Object { $_['ruleId'] -eq 'Q013' }).Count | Should -Be 3
         $q014 = @($r.Findings | Where-Object { $_['ruleId'] -eq 'Q014' } | ForEach-Object { [string]$_['hostname'] } | Sort-Object)
         $q015 = @($r.Findings | Where-Object { $_['ruleId'] -eq 'Q015' } | ForEach-Object { [string]$_['hostname'] } | Sort-Object)
         $q016 = @($r.Findings | Where-Object { $_['ruleId'] -eq 'Q016' })
         $q017 = @($r.Findings | Where-Object { $_['ruleId'] -eq 'Q017' } | ForEach-Object { [string]$_['hostname'] } | Sort-Object)
         $q018 = @($r.Findings | Where-Object { $_['ruleId'] -eq 'Q018' } | ForEach-Object { [string]$_['hostname'] } | Sort-Object)
+        $q019 = @($r.Findings | Where-Object { $_['ruleId'] -eq 'Q019' })
         $q014 | Should -Be @('Lab Empty Rule Plan', 'Lab Report-Only Network Plan')
         $q015 | Should -Be @('Lab Agent Access Plan Without Owners')
         $q016.Count | Should -Be 1
         $q017 | Should -Be @('Lab Ungoverned Agent')
         $q018 | Should -Be @('Lab Unsponsored Agent')
+        $q019.Count | Should -Be 1
+        @($q019[0]['evidence'] | ForEach-Object { $_['key'] }) | Should -Contain 'caPolicySet.reportOnlyPolicies'
     }
 }
 

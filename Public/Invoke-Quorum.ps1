@@ -49,8 +49,9 @@ function Invoke-Quorum {
     .PARAMETER InventoryPath
         Evaluate an exported inventory offline. Same shape as data/demo-inventory.json:
         an object with intune, entra, and defender arrays of raw API objects, optional
-        groups, administrativeUnits, conditionalAccessPlans, lifecyclePolicies, and
-        agentIdentities arrays, and an optional asOf timestamp. No sign-in, no network.
+        groups, administrativeUnits, conditionalAccessPlans, conditionalAccessPolicies,
+        lifecyclePolicies, and agentIdentities arrays, and an optional asOf timestamp.
+        No sign-in, no network.
 
     .PARAMETER IntunePath
         Offline Intune export: a JSON file with the managedDevices objects, either as an
@@ -78,6 +79,11 @@ function Invoke-Quorum {
         inlined (GET .../plans/{id}/rules). This API is documented in Graph beta only; policy plans
         are a preview feature. Rules with subject: conditionalAccessPlan (such as Q014 and Q015)
         evaluate these objects. Live collection does not read plans.
+
+    .PARAMETER ConditionalAccessPolicyPath
+        Offline standalone Conditional Access policies export (array or Graph page with value),
+        from GET https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies.
+        Include conditions and grantControls. Live collection does not read policies.
 
     .PARAMETER LifecyclePolicyPath
         Offline Entra lifecycle policies export (array or Graph page with value), for example from
@@ -167,6 +173,7 @@ function Invoke-Quorum {
         [string]$GroupPath,
         [string]$AdministrativeUnitPath,
         [string]$ConditionalAccessPlanPath,
+        [string]$ConditionalAccessPolicyPath,
         [string]$LifecyclePolicyPath,
         [string]$AgentIdentityPath,
         [Nullable[datetime]]$AsOf,
@@ -181,9 +188,10 @@ function Invoke-Quorum {
     )
 
     $ErrorActionPreference = 'Stop'
-    $sourcePaths = [bool]($IntunePath -or $EntraPath -or $DefenderPath -or $GroupPath -or $AdministrativeUnitPath -or $ConditionalAccessPlanPath -or $LifecyclePolicyPath -or $AgentIdentityPath)
+    $individualSourcePaths = [bool]($IntunePath -or $EntraPath -or $DefenderPath -or $GroupPath -or $AdministrativeUnitPath -or $ConditionalAccessPlanPath -or $LifecyclePolicyPath -or $AgentIdentityPath)
+    $sourcePaths = [bool]($individualSourcePaths -or $ConditionalAccessPolicyPath)
     $import = [bool]($InventoryPath -or $sourcePaths)
-    if ($InventoryPath -and $sourcePaths) {
+    if ($InventoryPath -and $individualSourcePaths) {
         throw 'Use -InventoryPath or the per-source path parameters, not both.'
     }
     if ($Demo -and $TenantId) { throw '-Demo cannot be combined with -TenantId.' }
@@ -228,10 +236,13 @@ function Invoke-Quorum {
     $directoryObjects = @()
     $haveDirectory = $false
     $caPlans = @()
+    $caPolicyItems = @()
+    $caPolicySets = @()
     $lifecyclePolicies = @()
     $lifecyclePolicySets = @()
     $agentIdentities = @()
     $havePlans = $false
+    $haveCaPolicies = $false
     $haveLifecyclePolicies = $false
     $haveAgents = $false
 
@@ -256,10 +267,13 @@ function Invoke-Quorum {
         }
         $gov = Read-QuorumGovernanceInventory -Inventory $inventory -AsOf $asOf
         $caPlans = $gov.Plans
+        $caPolicyItems = $gov.CaPolicies
+        $caPolicySets = $gov.CaPolicySets
         $lifecyclePolicies = $gov.Policies
         $lifecyclePolicySets = $gov.PolicySets
         $agentIdentities = $gov.Agents
         $havePlans = $gov.HavePlans
+        $haveCaPolicies = $gov.HaveCaPolicies
         $haveLifecyclePolicies = $gov.HavePolicies
         $haveAgents = $gov.HaveAgents
         $collectors = @(
@@ -275,8 +289,19 @@ function Invoke-Quorum {
         $haveIntune = $false; $haveEntra = $false; $haveDefender = $false
         if ($InventoryPath) {
             $inventory = Read-QuorumExportFile -Path $InventoryPath
-            if (($inventory -is [System.Array]) -or (($null -eq $inventory.PSObject.Properties['intune']) -and ($null -eq $inventory.PSObject.Properties['entra']) -and ($null -eq $inventory.PSObject.Properties['defender']))) {
-                throw "Inventory file $InventoryPath needs intune, entra, or defender arrays."
+            if ($null -eq $inventory -or ($inventory -is [System.Array])) {
+                throw "Inventory file $InventoryPath must be an object."
+            }
+            $hasDeviceSource = $inventory.PSObject.Properties['intune'] -or $inventory.PSObject.Properties['entra'] -or $inventory.PSObject.Properties['defender']
+            $hasPolicySource = $null -ne $inventory.PSObject.Properties['conditionalAccessPolicies']
+            if (-not $hasDeviceSource -and -not $hasPolicySource) {
+                throw "Inventory file $InventoryPath needs intune, entra, or defender arrays, or a conditionalAccessPolicies array."
+            }
+            if ($hasPolicySource -and -not ($inventory.conditionalAccessPolicies -is [System.Array])) {
+                throw "Inventory file $InventoryPath property conditionalAccessPolicies must be an array."
+            }
+            if ($ConditionalAccessPolicyPath -and $hasPolicySource) {
+                throw 'conditionalAccessPolicies was provided in both -InventoryPath and -ConditionalAccessPolicyPath.'
             }
             if ($inventory.PSObject.Properties['asOf'] -and $inventory.asOf) {
                 $parsedAsOf = ConvertTo-QuorumDate $inventory.asOf
@@ -293,10 +318,13 @@ function Invoke-Quorum {
             }
             $gov = Read-QuorumGovernanceInventory -Inventory $inventory -AsOf $asOf
             $caPlans = $gov.Plans
+            $caPolicyItems = $gov.CaPolicies
+            $caPolicySets = $gov.CaPolicySets
             $lifecyclePolicies = $gov.Policies
             $lifecyclePolicySets = $gov.PolicySets
             $agentIdentities = $gov.Agents
             $havePlans = $gov.HavePlans
+            $haveCaPolicies = $gov.HaveCaPolicies
             $haveLifecyclePolicies = $gov.HavePolicies
             $haveAgents = $gov.HaveAgents
         }
@@ -329,6 +357,11 @@ function Invoke-Quorum {
                 $agentIdentities = @(ConvertTo-QuorumAgentIdentity -Identity $agentItems -AsOf $asOf)
             }
         }
+        if ($ConditionalAccessPolicyPath) {
+            $haveCaPolicies = $true
+            $caPolicyItems = Get-QuorumExportItems (Read-QuorumExportFile -Path $ConditionalAccessPolicyPath) $ConditionalAccessPolicyPath
+            $caPolicySets = @(New-QuorumConditionalAccessPolicySet -Policy $caPolicyItems)
+        }
         $notCollected = 'Not provided in this offline import.'
         $collectors = @(
             [pscustomobject]@{ Source = 'Intune'; Records = $(if ($haveIntune) { @(ConvertTo-QuorumIntuneRecord -Item $intuneItems) } else { @() }); Error = $(if ($haveIntune) { $null } else { $notCollected }) }
@@ -359,12 +392,15 @@ function Invoke-Quorum {
     }
 
     $devices = Merge-QuorumDevice -Record $records.ToArray()
-    $findings = Invoke-QuorumRule -Device $devices -Rule $rules -AsOf $asOf -DirectoryObject $directoryObjects -ConditionalAccessPlan $caPlans -LifecyclePolicy $lifecyclePolicies -LifecyclePolicySet $lifecyclePolicySets -AgentIdentity $agentIdentities
+    $findings = Invoke-QuorumRule -Device $devices -Rule $rules -AsOf $asOf -DirectoryObject $directoryObjects -ConditionalAccessPlan $caPlans -ConditionalAccessPolicySet $caPolicySets -LifecyclePolicy $lifecyclePolicies -LifecyclePolicySet $lifecyclePolicySets -AgentIdentity $agentIdentities
     if ($haveDirectory) {
         $collectors = @($collectors) + @([pscustomobject]@{ Source = 'Entra groups and AUs'; Records = @($directoryObjects); Error = $null })
     }
     if ($havePlans) {
         $collectors = @($collectors) + @([pscustomobject]@{ Source = 'Entra Conditional Access plans'; Records = @($caPlans); Error = $null })
+    }
+    if ($haveCaPolicies) {
+        $collectors = @($collectors) + @([pscustomobject]@{ Source = 'Entra Conditional Access policies'; Records = @($caPolicyItems); Error = $null })
     }
     if ($haveLifecyclePolicies) {
         $collectors = @($collectors) + @([pscustomobject]@{ Source = 'Entra Agent ID lifecycle policies'; Records = @($lifecyclePolicies); Error = $null })
@@ -375,7 +411,8 @@ function Invoke-Quorum {
     $model = New-QuorumViewModel -Device $devices -Finding $findings -Rule $rules -Collector $collectors -AsOf $asOf -Mode $mode -TenantLabel $tenantLabel -Redacted $Redact.IsPresent -BaselineFinding $baselineFindings
     $map = $null
     if ($Redact) {
-        $map = Protect-QuorumReport -Model $model
+        $policyNames = @($caPolicyItems | ForEach-Object { Get-QuorumProperty $_ 'displayName' } | Where-Object { $_ })
+        $map = Protect-QuorumReport -Model $model -PolicyDisplayName $policyNames
     }
     $written = New-QuorumReport -Model $model -OutputPath $OutputPath -RedactionMap $map
     $highest = $null
@@ -435,18 +472,27 @@ function Invoke-Quorum {
 function Read-QuorumGovernanceInventory {
     param($Inventory, [datetime]$AsOf)
     $plans = @()
+    $caPolicies = @()
+    $caPolicySets = @()
     $policies = @()
     $sets = @()
     $agents = @()
     $havePlans = $false
+    $haveCaPolicies = $false
     $havePolicies = $false
     $haveAgents = $false
     if ($null -eq $Inventory) {
-        return [pscustomobject]@{ Plans = $plans; Policies = $policies; PolicySets = $sets; Agents = $agents; HavePlans = $havePlans; HavePolicies = $havePolicies; HaveAgents = $haveAgents }
+        return [pscustomobject]@{ Plans = $plans; CaPolicies = $caPolicies; CaPolicySets = $caPolicySets; Policies = $policies; PolicySets = $sets; Agents = $agents; HavePlans = $havePlans; HaveCaPolicies = $haveCaPolicies; HavePolicies = $havePolicies; HaveAgents = $haveAgents }
     }
     if ($Inventory.PSObject.Properties['conditionalAccessPlans']) {
         $havePlans = $true
         $plans = @(ConvertTo-QuorumConditionalAccessPlan -Plan $Inventory.conditionalAccessPlans)
+    }
+    if ($Inventory.PSObject.Properties['conditionalAccessPolicies']) {
+        if (-not ($Inventory.conditionalAccessPolicies -is [System.Array])) { throw 'Inventory property conditionalAccessPolicies must be an array.' }
+        $haveCaPolicies = $true
+        $caPolicies = @($Inventory.conditionalAccessPolicies)
+        $caPolicySets = @(New-QuorumConditionalAccessPolicySet -Policy $caPolicies)
     }
     if ($Inventory.PSObject.Properties['lifecyclePolicies']) {
         $havePolicies = $true
@@ -458,7 +504,7 @@ function Read-QuorumGovernanceInventory {
         $haveAgents = $true
         $agents = @(ConvertTo-QuorumAgentIdentity -Identity $Inventory.agentIdentities -AsOf $AsOf)
     }
-    return [pscustomobject]@{ Plans = $plans; Policies = $policies; PolicySets = $sets; Agents = $agents; HavePlans = $havePlans; HavePolicies = $havePolicies; HaveAgents = $haveAgents }
+    return [pscustomobject]@{ Plans = $plans; CaPolicies = $caPolicies; CaPolicySets = $caPolicySets; Policies = $policies; PolicySets = $sets; Agents = $agents; HavePlans = $havePlans; HaveCaPolicies = $haveCaPolicies; HavePolicies = $havePolicies; HaveAgents = $haveAgents }
 }
 
 function Read-QuorumExportText {
@@ -496,9 +542,12 @@ function Read-QuorumExportFile {
 
 function Get-QuorumExportItems {
     param($Document, [string]$Path)
-    if ($null -eq $Document) { return @() }
+    if ($null -eq $Document) { throw "Export file $Path must be a JSON array or an API response with a value array." }
     if ($Document -is [System.Array]) { return ,$Document }
-    if ($Document.PSObject.Properties['value']) { return ,@($Document.value) }
+    if ($Document.PSObject.Properties['value']) {
+        if (-not ($Document.value -is [System.Array])) { throw "Export file $Path property value must be an array." }
+        return ,@($Document.value)
+    }
     throw "Export file $Path must be a JSON array or an API response with a value array."
 }
 

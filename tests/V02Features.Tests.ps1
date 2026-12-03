@@ -41,9 +41,10 @@ Describe 'Offline import' {
         $groups = Write-TestJson 'groups.json' @{ value = @($script:Demo.groups) }
         $units = Write-TestJson 'units.json' @($script:Demo.administrativeUnits)
         $plans = Write-TestJson 'plans.json' @{ value = @($script:Demo.conditionalAccessPlans) }
+        $caPolicies = Write-TestJson 'ca-policies.json' @{ value = @($script:Demo.conditionalAccessPolicies) }
         $policies = Write-TestJson 'policies.json' @($script:Demo.lifecyclePolicies)
         $agents = Write-TestJson 'agents.json' @{ value = @($script:Demo.agentIdentities) }
-        $r = Invoke-Quorum -IntunePath $intune -EntraPath $entra -DefenderPath $defender -GroupPath $groups -AdministrativeUnitPath $units -ConditionalAccessPlanPath $plans -LifecyclePolicyPath $policies -AgentIdentityPath $agents -AsOf ([datetime]$script:Demo.asOf) -OutputPath (Join-Path $script:Work 'split') 6>$null
+        $r = Invoke-Quorum -IntunePath $intune -EntraPath $entra -DefenderPath $defender -GroupPath $groups -AdministrativeUnitPath $units -ConditionalAccessPlanPath $plans -ConditionalAccessPolicyPath $caPolicies -LifecyclePolicyPath $policies -AgentIdentityPath $agents -AsOf ([datetime]$script:Demo.asOf) -OutputPath (Join-Path $script:Work 'split') 6>$null
         $demo = Invoke-Quorum -Demo -OutputPath (Join-Path $script:Work 'demo2') 6>$null
         $r.Mode | Should -Be 'Import'
         $r.DeviceCount | Should -Be $demo.DeviceCount
@@ -141,8 +142,8 @@ Describe 'FailOnCount' {
     }
 
     It 'passes when total findings are below the threshold' {
-        $r = Invoke-Quorum -Demo -OutputPath (Join-Path $script:Work 'cnt2') -FailOnCount 45 6>$null
-        $r.FindingCount | Should -Be 44
+        $r = Invoke-Quorum -Demo -OutputPath (Join-Path $script:Work 'cnt2') -FailOnCount 46 6>$null
+        $r.FindingCount | Should -Be 45
     }
 
     It 'throws when findings at severity reach the threshold' {
@@ -153,12 +154,12 @@ Describe 'FailOnCount' {
 
     It 'passes when findings at severity are below the threshold' {
         $r = Invoke-Quorum -Demo -OutputPath (Join-Path $script:Work 'cnt4') -FailOnSeverity high -FailOnCount 25 6>$null
-        $r.FindingCount | Should -Be 44
+        $r.FindingCount | Should -Be 45
     }
 
     It 'passes when no finding reaches the severity' {
         $r = Invoke-Quorum -Demo -OutputPath (Join-Path $script:Work 'cnt5') -FailOnSeverity critical -FailOnCount 1 6>$null
-        $r.FindingCount | Should -Be 44
+        $r.FindingCount | Should -Be 45
     }
 
     It 'rejects zero threshold' {
