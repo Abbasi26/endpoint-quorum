@@ -1,0 +1,13 @@
+[
+  {
+    "id": "d0000000-0000-4000-8000-000000000002",
+    "displayName": "Example report-only device code block",
+    "state": "enabledForReportingButNotEnforced",
+    "conditions": {
+      "users": { "includeUsers": ["All"], "excludeUsers": [], "includeGroups": [], "excludeGroups": [], "includeRoles": [], "excludeRoles": [] },
+      "applications": { "includeApplications": ["All"], "excludeApplications": [], "includeUserActions": [], "includeAuthenticationContextClassReferences": [] },
+      "authenticationFlows": { "transferMethods": ["deviceCodeFlow"] }
+    },
+    "grantControls": { "operator": "OR", "builtInControls": ["block"] }
+  }
+]

@@ -2251,6 +2251,36 @@
     }
 
   ],
+  "conditionalAccessPolicies": [
+    {
+      "id": "d1a2b3c4-0000-4000-8000-000000000019",
+      "displayName": "Lab Device Code Block Candidate",
+      "state": "enabledForReportingButNotEnforced",
+      "conditions": {
+        "users": {
+          "includeUsers": ["All"],
+          "excludeUsers": [],
+          "includeGroups": [],
+          "excludeGroups": [],
+          "includeRoles": [],
+          "excludeRoles": []
+        },
+        "applications": {
+          "includeApplications": ["All"],
+          "excludeApplications": [],
+          "includeUserActions": [],
+          "includeAuthenticationContextClassReferences": []
+        },
+        "authenticationFlows": {
+          "transferMethods": ["deviceCodeFlow"]
+        }
+      },
+      "grantControls": {
+        "operator": "OR",
+        "builtInControls": ["block"]
+      }
+    }
+  ],
   "conditionalAccessPlans": [
     {
       "@odata.type": "#microsoft.graph.conditionalAccessPolicyPlan",

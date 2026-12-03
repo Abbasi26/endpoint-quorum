@@ -1,7 +1,7 @@
 Set-StrictMode -Version 1.0
 
 function Protect-QuorumReport {
-    param($Model)
+    param($Model, $PolicyDisplayName)
     $bag = @{}
     $texts = New-Object System.Collections.Generic.List[string]
     Add-QuorumSecretText $Model $texts
@@ -12,6 +12,7 @@ function Protect-QuorumReport {
         foreach ($match in $ip) { Add-QuorumSecret $bag $match.Value 'ip' }
     }
     Add-QuorumIdentitySecret $Model $bag
+    foreach ($name in @($PolicyDisplayName)) { Add-QuorumSecret $bag $name 'id' }
 
     $salt = New-Object byte[] 16
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
