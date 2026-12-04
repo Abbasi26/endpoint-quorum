@@ -144,7 +144,7 @@ Invoke-Quorum -Demo -FailOnSeverity high       # throws: the demo has 21 high fi
 Invoke-Quorum -Demo -FailOnSeverity critical   # passes
 Invoke-Quorum -Demo -FailOnCount 45            # throws: demo has 45 total findings
 Invoke-Quorum -Demo -FailOnCount 46            # passes
-Invoke-Quorum -Demo -FailOnSeverity high -FailOnCount 10  # throws: 20 high >= 10
+Invoke-Quorum -Demo -FailOnSeverity high -FailOnCount 10  # throws: 21 high >= 10
 Invoke-Quorum -Demo -FailOnSeverity high -FailOnCount 25  # passes
 ```
 

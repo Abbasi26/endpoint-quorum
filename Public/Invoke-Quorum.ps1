@@ -188,6 +188,22 @@ function Invoke-Quorum {
     )
 
     $ErrorActionPreference = 'Stop'
+    if ($CertificatePath) { $CertificatePath = Resolve-QuorumPath -Path $CertificatePath }
+    if ($OutputPath) { $OutputPath = Resolve-QuorumPath -Path $OutputPath }
+    if ($RulesPath) { $RulesPath = Resolve-QuorumPath -Path $RulesPath }
+    if ($DemoDataPath) { $DemoDataPath = Resolve-QuorumPath -Path $DemoDataPath }
+    if ($InventoryPath) { $InventoryPath = Resolve-QuorumPath -Path $InventoryPath }
+    if ($IntunePath) { $IntunePath = Resolve-QuorumPath -Path $IntunePath }
+    if ($EntraPath) { $EntraPath = Resolve-QuorumPath -Path $EntraPath }
+    if ($DefenderPath) { $DefenderPath = Resolve-QuorumPath -Path $DefenderPath }
+    if ($GroupPath) { $GroupPath = Resolve-QuorumPath -Path $GroupPath }
+    if ($AdministrativeUnitPath) { $AdministrativeUnitPath = Resolve-QuorumPath -Path $AdministrativeUnitPath }
+    if ($ConditionalAccessPlanPath) { $ConditionalAccessPlanPath = Resolve-QuorumPath -Path $ConditionalAccessPlanPath }
+    if ($ConditionalAccessPolicyPath) { $ConditionalAccessPolicyPath = Resolve-QuorumPath -Path $ConditionalAccessPolicyPath }
+    if ($LifecyclePolicyPath) { $LifecyclePolicyPath = Resolve-QuorumPath -Path $LifecyclePolicyPath }
+    if ($AgentIdentityPath) { $AgentIdentityPath = Resolve-QuorumPath -Path $AgentIdentityPath }
+    if ($BaselinePath) { $BaselinePath = Resolve-QuorumPath -Path $BaselinePath }
+
     $individualSourcePaths = [bool]($IntunePath -or $EntraPath -or $DefenderPath -or $GroupPath -or $AdministrativeUnitPath -or $ConditionalAccessPlanPath -or $LifecyclePolicyPath -or $AgentIdentityPath)
     $sourcePaths = [bool]($individualSourcePaths -or $ConditionalAccessPolicyPath)
     $import = [bool]($InventoryPath -or $sourcePaths)
