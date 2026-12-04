@@ -8,7 +8,7 @@ Quorum stays read-only. Every item here reads data or writes local files; none o
 - [x] `-FailOnSeverity` for scheduled runs and pipelines
 - [x] `Test-QuorumRule` rule linter, run in CI
 - [ ] MECM as a fourth read-only source through the AdminService
-- [ ] Rule ids and severities in the Markdown summary header, for ticket systems
+- [x] Rule ids and severities in the Markdown summary header, for ticket systems
 
 ## Later
 
