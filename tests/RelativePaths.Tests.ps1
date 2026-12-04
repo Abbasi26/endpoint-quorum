@@ -40,7 +40,7 @@ Describe 'Paths relative to the PowerShell location' {
         $result = Invoke-Quorum -Demo -DemoDataPath './inventory.json' -OutputPath './demo-import-out' 6>$null
 
         $result.FindingCount | Should -BeGreaterThan 0
-        $result.JsonPath | Should -Be (Join-Path $script:Work 'demo-import-out/Quorum-Findings.json')
+        $result.JsonPath | Should -Be (Join-Path (Join-Path $script:Work 'demo-import-out') 'Quorum-Findings.json')
         Test-Path -LiteralPath $result.JsonPath -PathType Leaf | Should -BeTrue
     }
 
@@ -51,7 +51,7 @@ Describe 'Paths relative to the PowerShell location' {
 
         $result.Mode | Should -Be 'Import'
         $result.FindingCount | Should -BeGreaterThan 0
-        $result.JsonPath | Should -Be (Join-Path $script:Work 'import-out/Quorum-Findings.json')
+        $result.JsonPath | Should -Be (Join-Path (Join-Path $script:Work 'import-out') 'Quorum-Findings.json')
         Test-Path -LiteralPath $result.JsonPath -PathType Leaf | Should -BeTrue
     }
 
@@ -61,7 +61,7 @@ Describe 'Paths relative to the PowerShell location' {
         $result = Invoke-QuorumIdentityCheck -RegistrationDetailsPath './registrations.json' -OutputPath './identity-import-out' 6>$null
 
         $result.FindingCount | Should -BeGreaterThan 0
-        $result.JsonPath | Should -Be (Join-Path $script:Work 'identity-import-out/Quorum-IdentityFindings.json')
+        $result.JsonPath | Should -Be (Join-Path (Join-Path $script:Work 'identity-import-out') 'Quorum-IdentityFindings.json')
         Test-Path -LiteralPath $result.JsonPath -PathType Leaf | Should -BeTrue
     }
 
