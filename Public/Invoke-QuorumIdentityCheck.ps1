@@ -89,6 +89,12 @@ function Invoke-QuorumIdentityCheck {
     )
 
     $ErrorActionPreference = 'Stop'
+    if ($RegistrationDetailsPath) { $RegistrationDetailsPath = Resolve-QuorumPath -Path $RegistrationDetailsPath }
+    if ($GroupsPath) { $GroupsPath = Resolve-QuorumPath -Path $GroupsPath }
+    if ($AdministrativeUnitsPath) { $AdministrativeUnitsPath = Resolve-QuorumPath -Path $AdministrativeUnitsPath }
+    if ($ConfigurationPoliciesPath) { $ConfigurationPoliciesPath = Resolve-QuorumPath -Path $ConfigurationPoliciesPath }
+    if ($OutputPath) { $OutputPath = Resolve-QuorumPath -Path $OutputPath }
+
     if ($Demo) {
         if ($RegistrationDetailsPath -or $GroupsPath -or $AdministrativeUnitsPath -or $ConfigurationPoliciesPath) {
             throw '-Demo cannot be combined with an export path.'

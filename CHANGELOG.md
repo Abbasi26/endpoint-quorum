@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed public command paths to resolve against the current PowerShell location rather than the process working directory.
 - The Markdown summary header lists each rule with findings and its severity, ordered by severity then rule id, for copying into tickets. Reports without findings show `None`.
 - Added offline Conditional Access policy import through `-ConditionalAccessPolicyPath` or `conditionalAccessPolicies`. Q019 reports when the export does not prove an enabled, unrestricted device-code-flow block and includes matching report-only policies as evidence.
 - Added `Invoke-QuorumIdentityCheck` for offline JSON-export checks of the announced SMS/voice and `memberOf` retirements. It writes JSON, CSV, and Markdown findings, supports `-Demo`, `-Redact`, `-AsOf`, and `-FailOnSeverity`.

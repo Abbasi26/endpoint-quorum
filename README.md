@@ -152,7 +152,7 @@ Invoke-Quorum -Demo -FailOnSeverity high       # throws: the demo has 21 high fi
 Invoke-Quorum -Demo -FailOnSeverity critical   # passes
 Invoke-Quorum -Demo -FailOnCount 45            # throws: demo has 45 total findings
 Invoke-Quorum -Demo -FailOnCount 46            # passes
-Invoke-Quorum -Demo -FailOnSeverity high -FailOnCount 10  # throws: 20 high >= 10
+Invoke-Quorum -Demo -FailOnSeverity high -FailOnCount 10  # throws: 21 high >= 10
 Invoke-Quorum -Demo -FailOnSeverity high -FailOnCount 25  # passes
 ```
 
@@ -391,7 +391,7 @@ Import-Module Pester -RequiredVersion 5.9.1
 Invoke-Pester ./tests
 ```
 
-The suite has 128 Pester tests. They cover matching, the rule files, collector normalization, device classification, policy exports, report headers, and redaction. They use the demo inventory and small in-memory records. They do not sign in.
+The suite has 134 Pester tests. They cover matching, relative paths, the rule files, collector normalization, device classification, policy exports, report headers, and redaction. They use the demo inventory and small in-memory records. They do not sign in.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs that suite on `ubuntu-latest` with PowerShell 7.6 LTS and 7.7, and on `windows-latest` with PowerShell 7.6 LTS, 7.7, and Windows PowerShell 5.1.
 

@@ -1,5 +1,10 @@
 Set-StrictMode -Version 1.0
 
+function Resolve-QuorumPath {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+}
+
 function Join-QuorumPath {
     param(
         [Parameter(Mandatory = $true)][string]$Base,

@@ -47,6 +47,7 @@ function Test-QuorumRule {
         [string]$Path,
         [switch]$Quiet
     )
+    if ($Path) { $Path = Resolve-QuorumPath -Path $Path }
     if (-not $Path) { $Path = Join-QuorumPath $script:QuorumModuleRoot 'rules' }
     $files = @()
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
