@@ -44,6 +44,18 @@ function New-QuorumReport {
 function New-QuorumMarkdown {
     param($Model)
     $meta = $Model['meta']
+    $byRule = @{}
+    foreach ($finding in @($Model['findings'])) {
+        $id = [string]$finding['ruleId']
+        if (-not $byRule.ContainsKey($id)) { $byRule[$id] = 0 }
+        $byRule[$id]++
+    }
+    # Rule import validates ids and severities; keep names and free text out of the header.
+    $findingRules = @($Model['rules'] | Where-Object { $byRule.ContainsKey([string]$_['id']) } |
+        Sort-Object @{ Expression = { Get-QuorumSeverityRank $_['severity'] } }, @{ Expression = { $_['id'] } } |
+        ForEach-Object { '{0} ({1})' -f $_['id'], $_['severity'] })
+    $ruleHeader = 'None'
+    if ($findingRules.Count -gt 0) { $ruleHeader = $findingRules -join '; ' }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine('# Quorum summary')
     [void]$sb.AppendLine('')
@@ -54,6 +66,7 @@ function New-QuorumMarkdown {
     [void]$sb.AppendLine('| Report built | ' + (ConvertTo-QuorumMarkdownCell $meta['generatedAt']) + ' |')
     [void]$sb.AppendLine('| Devices | ' + $meta['deviceCount'] + ' |')
     [void]$sb.AppendLine('| Findings | ' + $meta['findingCount'] + ' |')
+    [void]$sb.AppendLine('| Finding rules | ' + (ConvertTo-QuorumMarkdownCell $ruleHeader) + ' |')
     [void]$sb.AppendLine('| Devices with no finding | ' + $meta['clearCount'] + ' |')
     [void]$sb.AppendLine('| Redacted | ' + $(if ($meta['redacted']) { 'yes' } else { 'no' }) + ' |')
     if ($meta['comparison']) {
@@ -87,12 +100,6 @@ function New-QuorumMarkdown {
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine('| Rule | Severity | Findings | Title |')
     [void]$sb.AppendLine('| --- | --- | ---: | --- |')
-    $byRule = @{}
-    foreach ($finding in @($Model['findings'])) {
-        $id = [string]$finding['ruleId']
-        if (-not $byRule.ContainsKey($id)) { $byRule[$id] = 0 }
-        $byRule[$id]++
-    }
     foreach ($rule in @($Model['rules'])) {
         $count = 0
         if ($byRule.ContainsKey([string]$rule['id'])) { $count = $byRule[[string]$rule['id']] }
