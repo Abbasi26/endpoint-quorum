@@ -27,8 +27,10 @@ function Test-QuorumRule {
         not exist. An unknown fact never matches at run time, so a typo would
         otherwise silently disable a rule. Nothing is evaluated against devices.
 
-        Returns one object per file with Path, Id, Valid, and Errors. With -Quiet it
-        returns a single boolean.
+        Returns one object per file with Path, Id, Valid, Errors, and Warnings.
+        Remediation text with fewer than two complete sentences produces a warning
+        without making the rule invalid. With -Quiet the command returns a single
+        boolean based only on validity.
 
     .PARAMETER Path
         A rules directory or a single YAML file. Defaults to the module rules directory.
@@ -67,6 +69,7 @@ function Test-QuorumRule {
     $ids = @{}
     foreach ($file in $files) {
         $errors = New-Object System.Collections.Generic.List[string]
+        $warnings = New-Object System.Collections.Generic.List[string]
         $id = $null
         try {
             $doc = ConvertFrom-QuorumYaml -Path $file.FullName
@@ -90,7 +93,10 @@ function Test-QuorumRule {
                 $errors.Add("groupBy uses unknown fact '$($rule.GroupBy)'.")
             }
             if (-not (Test-QuorumRuleRemediation $rule.Remediation)) {
-                $errors.Add("remediation is too short to be actionable. Write at least one full sentence that names a console and a check.")
+                $errors.Add("remediation is too short to be actionable. Use at least four whitespace-separated words and include '.', '?' or '!'.")
+            }
+            elseif ((Get-QuorumRemediationSentenceCount $rule.Remediation) -lt 2) {
+                $warnings.Add('remediation should contain at least two complete sentences.')
             }
         }
         catch {
@@ -102,6 +108,7 @@ function Test-QuorumRule {
             Id         = $id
             Valid      = ($errors.Count -eq 0)
             Errors     = $errors.ToArray()
+            Warnings   = $warnings.ToArray()
         })
     }
     if ($Quiet) {

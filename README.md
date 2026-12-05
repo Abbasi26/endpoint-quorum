@@ -374,12 +374,12 @@ Thresholds live in each file under `parameters`. Change the number there; you do
 Copy `rules/Q001-intune-compliant-defender-stale.yaml`, pick a free id, and keep the condition to facts in the table. Then:
 
 ```powershell
-Test-QuorumRule -Path .\rules\Q019-your-rule.yaml
+Test-QuorumRule -Path .\rules\Q019-your-rule.yaml | Select-Object Id, Valid, Warnings
 Invoke-Quorum -Demo -RulesPath .\rules\Q019-your-rule.yaml
 Invoke-Pester ./tests
 ```
 
-`Test-QuorumRule` lints rule files without touching devices: required fields, severity, duplicate ids, unknown facts (a typo would otherwise never match), unknown operators, missing values, and `valueFrom` names that are not in `parameters`. It also rejects a `remediation` that is a one-word placeholder, because an admin should be able to act on it from the report. `-Quiet` returns one boolean. CI runs it on `rules/`.
+`Test-QuorumRule` lints rule files without touching devices: required fields, severity, duplicate ids, unknown facts (a typo would otherwise never match), unknown operators, missing values, and `valueFrom` names that are not in `parameters`. A `remediation` needs at least four whitespace-separated words and a `.`, `?`, or `!` anywhere in the text. If that minimum is met but fewer than two complete sentences are found, `Warnings` contains a non-blocking hint. A complete sentence ends with one or more of those punctuation marks before whitespace or the end of the text; dotted abbreviations such as `e.g.` are not counted as sentence endings. `-Quiet` returns one boolean based only on validity, so warnings do not make it false.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the test and review expectations. A rule should describe a contradiction an admin can check. It should not hide a write action or a remediation script.
 
@@ -391,7 +391,7 @@ Import-Module Pester -RequiredVersion 5.9.1
 Invoke-Pester ./tests
 ```
 
-The suite has 134 Pester tests. They cover matching, relative paths, the rule files, collector normalization, device classification, policy exports, report headers, and redaction. They use the demo inventory and small in-memory records. They do not sign in.
+The suite has 167 Pester tests. They cover matching, relative paths, the rule files, collector normalization, device classification, policy exports, report headers, and redaction. They use the demo inventory and small in-memory records. They do not sign in.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs that suite on `ubuntu-latest` with PowerShell 7.6 LTS and 7.7, and on `windows-latest` with PowerShell 7.6 LTS, 7.7, and Windows PowerShell 5.1.
 
