@@ -558,13 +558,39 @@ function Read-QuorumExportFile {
 
 function Get-QuorumExportItems {
     param($Document, [string]$Path)
-    if ($null -eq $Document) { throw "Export file $Path must be a JSON array or an API response with a value array." }
-    if ($Document -is [System.Array]) { return ,$Document }
-    if ($Document.PSObject.Properties['value']) {
-        if (-not ($Document.value -is [System.Array])) { throw "Export file $Path property value must be an array." }
-        return ,@($Document.value)
+    if ($Document -is [System.Array]) {
+        $items = $Document
     }
-    throw "Export file $Path must be a JSON array or an API response with a value array."
+    elseif ($null -ne $Document -and $Document.PSObject.Properties['value']) {
+        if (-not ($Document.value -is [System.Array])) { throw "Export file $Path property value must be an array." }
+        $nextLink = $Document.PSObject.Properties['@odata.nextLink']
+        if ($nextLink -and $null -ne $nextLink.Value) {
+            if ($nextLink.Value -isnot [string]) {
+                throw "Export file $Path has invalid @odata.nextLink metadata. Save all pages as one JSON array before importing."
+            }
+            if (-not [string]::IsNullOrWhiteSpace($nextLink.Value)) {
+                throw "Export file $Path is an incomplete API page with @odata.nextLink. Save all pages as one JSON array before importing."
+            }
+        }
+        $items = $Document.value
+    }
+    else {
+        throw "Export file $Path must be a JSON array or an API response with a value array."
+    }
+
+    for ($index = 0; $index -lt $items.Count; $index++) {
+        $item = $items[$index]
+        if ($null -eq $item -or $item -isnot [PSCustomObject]) {
+            throw "Export file $Path item $($index + 1) must be a JSON object."
+        }
+        # Catch files that contain whole response pages instead of their records.
+        # An ordinary record may have both a top-level ID and an array-valued field.
+        $value = $item.PSObject.Properties['value']
+        if ($value -and $value.Value -is [System.Array] -and -not $item.PSObject.Properties['id']) {
+            throw "Export file $Path contains nested API page objects. Save all pages as one JSON array of records before importing."
+        }
+    }
+    return ,$items
 }
 
 function Invoke-QuorumCollector {
