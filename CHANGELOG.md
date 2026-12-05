@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `Test-QuorumRule` now returns a `Warnings` string array and adds a non-blocking hint when a valid remediation contains fewer than two complete sentences. `Valid` and `-Quiet` remain error-only. The minimum-remediation error now describes the existing word and punctuation checks precisely.
 - Removed internal restore notes and the original agent task prompt (`RESTORE_REPORT.md`, `SPEC.md`) from the repository root.
 - Fixed public command paths to resolve against the current PowerShell location rather than the process working directory.
 - The Markdown summary header lists each rule with findings and its severity, ordered by severity then rule id, for copying into tickets. Reports without findings show `None`.
