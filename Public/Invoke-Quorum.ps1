@@ -562,6 +562,10 @@ function Get-QuorumExportItems {
     if ($Document -is [System.Array]) { return ,$Document }
     if ($Document.PSObject.Properties['value']) {
         if (-not ($Document.value -is [System.Array])) { throw "Export file $Path property value must be an array." }
+        $nextLink = $Document.PSObject.Properties['@odata.nextLink']
+        if ($nextLink -and -not [string]::IsNullOrWhiteSpace([string]$nextLink.Value)) {
+            throw "Export file $Path is an incomplete API page with @odata.nextLink. Save all pages as one JSON array before importing."
+        }
         return ,@($Document.value)
     }
     throw "Export file $Path must be a JSON array or an API response with a value array."
