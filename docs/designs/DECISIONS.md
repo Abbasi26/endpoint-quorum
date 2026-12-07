@@ -1,5 +1,14 @@
 # Design decisions
 
+## 2026-12-05: Remediation sentence warnings
+
+**Design:** [2026-12-05-devicecode.md](2026-12-05-devicecode.md)
+
+- A remediation that passes the existing minimum check but has fewer than two complete sentences receives one non-blocking `Warnings` entry.
+- Sentence boundaries are punctuation runs immediately before whitespace or text end; common dotted abbreviation tokens are ignored.
+- `Warnings` and `Errors` are always `string[]`. Warnings do not affect `Valid` or `-Quiet`.
+- The sentence counter remains private. The minimum-remediation error now states the checks that are actually applied.
+
 ## 2026-12-03: Device-code flow policy evidence
 
 **Design:** [2026-12-03-devicecode.md](2026-12-03-devicecode.md)
