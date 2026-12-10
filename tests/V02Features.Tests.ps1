@@ -341,4 +341,14 @@ Describe 'JSON report format' {
         $doc = [System.IO.File]::ReadAllText($result.JsonPath) | ConvertFrom-Json
         $doc.meta.redacted | Should -BeTrue
     }
+    It 'refuses to overwrite a reversal map needed by existing multi-format reports' {
+        $out = Join-Path $TestDrive 'old-redacted'
+        $original = Invoke-Quorum -Demo -Redact -OutputPath $out 6>$null
+        $jsonBefore = [System.IO.File]::ReadAllText($original.JsonPath)
+        $mapBefore = [System.IO.File]::ReadAllText($original.RedactionMapPath)
+        { Invoke-Quorum -Demo -Redact -Format Json -OutputPath $out 6>$null } |
+            Should -Throw '*Use a fresh -OutputPath*'
+        [System.IO.File]::ReadAllText($original.JsonPath) | Should -BeExactly $jsonBefore
+        [System.IO.File]::ReadAllText($original.RedactionMapPath) | Should -BeExactly $mapBefore
+    }
 }

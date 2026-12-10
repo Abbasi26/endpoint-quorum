@@ -16,6 +16,18 @@ function New-QuorumReport {
     $jsonPath = Join-QuorumPath $OutputPath 'Quorum-Findings.json'
     $mapPath = $null
 
+    # An existing redacted HTML/Markdown/CSV report needs its original map.
+    if ($Format -eq 'Json' -and $null -ne $RedactionMap) {
+        $existingMap = Join-QuorumPath $OutputPath 'Quorum-RedactionMap.json'
+        if (Test-Path -LiteralPath $existingMap) {
+            foreach ($name in @('Quorum-Report.html', 'Quorum-Summary.md', 'Quorum-Findings.csv')) {
+                if (Test-Path -LiteralPath (Join-QuorumPath $OutputPath $name)) {
+                    throw 'JSON-only redaction would replace the reversal map for an existing report. Use a fresh -OutputPath.'
+                }
+            }
+        }
+    }
+
     $json = ConvertTo-QuorumJson $Model
     if ($Format -eq 'All') {
         $htmlPath = Join-QuorumPath $OutputPath 'Quorum-Report.html'

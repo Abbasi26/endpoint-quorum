@@ -59,7 +59,7 @@ Invoke-Quorum -Demo
 
 For scheduled jobs that only consume JSON, use `Invoke-Quorum -Demo -Format Json -OutputPath .\quorum-json`.
 It writes only `Quorum-Findings.json` (plus the private reversal map if `-Redact` is requested).
-Other result paths are null, and existing files in an output folder are not removed. Default output is unchanged.
+Other result paths are null, and existing files in an output folder are not removed. Use a fresh directory for `-Format Json -Redact` if an earlier multi-format report with a reversal map is already there; the command will not overwrite that map. Default output is unchanged.
 
 Open the HTML file in a browser. A full demo run should finish in well under a minute.
 

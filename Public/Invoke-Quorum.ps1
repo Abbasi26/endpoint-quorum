@@ -123,7 +123,8 @@ function Invoke-Quorum {
     .PARAMETER Format
         All (default) writes HTML, Markdown, CSV, and JSON. Json writes only the JSON
         report, plus the same private reversal map if -Redact is specified.
-        Existing files in the output directory are not removed.
+        Existing files in the output directory are not removed. Use a fresh directory
+        for Json with -Redact if a prior set of redacted reports is already there.
 
     .PARAMETER GraphBaseUri
         Microsoft Graph base URI, including the version. Default: https://graph.microsoft.com/v1.0
