@@ -317,9 +317,13 @@ Describe 'JSON report format' {
         ($actual | ConvertTo-Json -Depth 50) | Should -BeExactly ($expected | ConvertTo-Json -Depth 50)
     }
 
-    It 'points to the JSON report when a finding threshold is reached' {
-        $out = Join-Path $TestDrive 'gate'
-        { Invoke-Quorum -Demo -Format Json -OutputPath $out -FailOnCount 1 6>$null } |
+    It 'points to the JSON report for the <Name> gate' -ForEach @(
+        @{ Name = 'count'; Threshold = @{ FailOnCount = 1 } }
+        @{ Name = 'severity'; Threshold = @{ FailOnSeverity = 'info' } }
+        @{ Name = 'combined'; Threshold = @{ FailOnCount = 1; FailOnSeverity = 'info' } }
+    ) {
+        $out = Join-Path $TestDrive ('gate-' + $Name)
+        { Invoke-Quorum -Demo -Format Json -OutputPath $out @Threshold 6>$null } |
             Should -Throw '*Quorum-Findings.json*'
         Test-Path -LiteralPath (Join-Path $out 'Quorum-Findings.json') | Should -BeTrue
         Test-Path -LiteralPath (Join-Path $out 'Quorum-Report.html') | Should -BeFalse
