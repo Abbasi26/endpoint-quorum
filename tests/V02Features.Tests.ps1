@@ -344,11 +344,11 @@ Describe 'JSON report format' {
     It 'refuses to overwrite a reversal map needed by existing multi-format reports' {
         $out = Join-Path $TestDrive 'old-redacted'
         $original = Invoke-Quorum -Demo -Redact -OutputPath $out 6>$null
-        $jsonBefore = [System.IO.File]::ReadAllText($original.JsonPath)
-        $mapBefore = [System.IO.File]::ReadAllText($original.RedactionMapPath)
+        $jsonBefore = (Get-FileHash -LiteralPath $original.JsonPath -Algorithm SHA256).Hash
+        $mapBefore = (Get-FileHash -LiteralPath $original.RedactionMapPath -Algorithm SHA256).Hash
         { Invoke-Quorum -Demo -Redact -Format Json -OutputPath $out 6>$null } |
             Should -Throw '*Use a fresh -OutputPath*'
-        [System.IO.File]::ReadAllText($original.JsonPath) | Should -BeExactly $jsonBefore
-        [System.IO.File]::ReadAllText($original.RedactionMapPath) | Should -BeExactly $mapBefore
+        (Get-FileHash -LiteralPath $original.JsonPath -Algorithm SHA256).Hash | Should -BeExactly $jsonBefore
+        (Get-FileHash -LiteralPath $original.RedactionMapPath -Algorithm SHA256).Hash | Should -BeExactly $mapBefore
     }
 }
