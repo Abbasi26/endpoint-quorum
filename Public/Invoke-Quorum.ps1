@@ -120,6 +120,12 @@ function Invoke-Quorum {
         Without -FailOnSeverity: counts all findings.
         Use it in scheduled tasks and pipelines. Named binding recommended.
 
+    .PARAMETER Format
+        All (default) writes HTML, Markdown, CSV, and JSON. Json writes only the JSON
+        report, plus the same private reversal map if -Redact is specified.
+        Existing files in the output directory are not removed. Use a fresh directory
+        for Json with -Redact if a prior set of redacted reports is already there.
+
     .PARAMETER GraphBaseUri
         Microsoft Graph base URI, including the version. Default: https://graph.microsoft.com/v1.0
 
@@ -184,7 +190,9 @@ function Invoke-Quorum {
         [string]$GraphBaseUri = 'https://graph.microsoft.com/v1.0',
         [string]$DefenderBaseUri = 'https://api.security.microsoft.com',
         [string]$AuthorityHost = 'https://login.microsoftonline.com',
-        [string]$BaselinePath
+        [string]$BaselinePath,
+        [ValidateSet('All', 'Json')]
+        [string]$Format = 'All'
     )
 
     $ErrorActionPreference = 'Stop'
@@ -430,7 +438,8 @@ function Invoke-Quorum {
         $policyNames = @($caPolicyItems | ForEach-Object { Get-QuorumProperty $_ 'displayName' } | Where-Object { $_ })
         $map = Protect-QuorumReport -Model $model -PolicyDisplayName $policyNames
     }
-    $written = New-QuorumReport -Model $model -OutputPath $OutputPath -RedactionMap $map
+    $written = New-QuorumReport -Model $model -OutputPath $OutputPath -RedactionMap $map -Format $Format
+    $primaryReport = if ($written.HtmlPath) { $written.HtmlPath } else { $written.JsonPath }
     $highest = $null
     foreach ($finding in @($model['findings'])) {
         $sev = [string]$finding['severity']
@@ -438,11 +447,16 @@ function Invoke-Quorum {
     }
 
     if ($mode -eq 'Live' -and $failed -eq $collectors.Count) {
-        throw "Every collector failed. A partial report was still written to $($written.HtmlPath)."
+        throw "Every collector failed. A partial report was still written to $primaryReport."
     }
 
     Write-Host ("Quorum wrote {0} findings for {1} devices." -f $model['meta']['findingCount'], $model['meta']['deviceCount'])
-    Write-Host ("HTML report: {0}" -f $written.HtmlPath)
+    if ($written.HtmlPath) {
+        Write-Host ("HTML report: {0}" -f $written.HtmlPath)
+    }
+    else {
+        Write-Host ("JSON report: {0}" -f $written.JsonPath)
+    }
 
     $result = [pscustomobject]@{
         PSTypeName       = 'Quorum.Result'
@@ -464,7 +478,7 @@ function Invoke-Quorum {
         $limit = Get-QuorumSeverityRank $FailOnSeverity
         $over = @($model['findings'] | Where-Object { (Get-QuorumSeverityRank ([string]$_['severity'])) -le $limit })
         if ($over.Count -gt 0) {
-            throw ("Quorum found {0} finding(s) at severity {1} or worse. The report was written to {2}." -f $over.Count, $FailOnSeverity, $written.HtmlPath)
+            throw ("Quorum found {0} finding(s) at severity {1} or worse. The report was written to {2}." -f $over.Count, $FailOnSeverity, $primaryReport)
         }
     }
 
@@ -472,11 +486,11 @@ function Invoke-Quorum {
         if ($FailOnSeverity) {
             $severityLimit = Get-QuorumSeverityRank $FailOnSeverity
             $over = @($model['findings'] | Where-Object { (Get-QuorumSeverityRank ([string]$_['severity'])) -le $severityLimit })
-            $msg = "Quorum found {0} finding(s) at severity {1} or worse. Threshold: {2}. The report was written to {3}." -f $over.Count, $FailOnSeverity, $FailOnCount, $written.HtmlPath
+            $msg = "Quorum found {0} finding(s) at severity {1} or worse. Threshold: {2}. The report was written to {3}." -f $over.Count, $FailOnSeverity, $FailOnCount, $primaryReport
         }
         else {
             $over = @($model['findings'])
-            $msg = "Quorum found {0} total finding(s). Threshold: {1}. The report was written to {2}." -f $over.Count, $FailOnCount, $written.HtmlPath
+            $msg = "Quorum found {0} total finding(s). Threshold: {1}. The report was written to {2}." -f $over.Count, $FailOnCount, $primaryReport
         }
         if ($over.Count -ge $FailOnCount) {
             throw $msg

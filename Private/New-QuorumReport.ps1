@@ -4,25 +4,43 @@ function New-QuorumReport {
     param(
         [Parameter(Mandatory = $true)]$Model,
         [Parameter(Mandatory = $true)][string]$OutputPath,
-        $RedactionMap
+        $RedactionMap,
+        [ValidateSet('All', 'Json')][string]$Format = 'All'
     )
     if (-not (Test-Path -LiteralPath $OutputPath)) {
         New-Item -ItemType Directory -Path $OutputPath | Out-Null
     }
-    $htmlPath = Join-QuorumPath $OutputPath 'Quorum-Report.html'
-    $markdownPath = Join-QuorumPath $OutputPath 'Quorum-Summary.md'
-    $csvPath = Join-QuorumPath $OutputPath 'Quorum-Findings.csv'
+    $htmlPath = $null
+    $markdownPath = $null
+    $csvPath = $null
     $jsonPath = Join-QuorumPath $OutputPath 'Quorum-Findings.json'
     $mapPath = $null
 
+    # An existing redacted HTML/Markdown/CSV report needs its original map.
+    if ($Format -eq 'Json' -and $null -ne $RedactionMap) {
+        $existingMap = Join-QuorumPath $OutputPath 'Quorum-RedactionMap.json'
+        if (Test-Path -LiteralPath $existingMap) {
+            foreach ($name in @('Quorum-Report.html', 'Quorum-Summary.md', 'Quorum-Findings.csv')) {
+                if (Test-Path -LiteralPath (Join-QuorumPath $OutputPath $name)) {
+                    throw 'JSON-only redaction would replace the reversal map for an existing report. Use a fresh -OutputPath.'
+                }
+            }
+        }
+    }
+
     $json = ConvertTo-QuorumJson $Model
-    $templatePath = Join-QuorumPath $script:QuorumModuleRoot 'Private' 'report-template.html'
-    $template = [System.IO.File]::ReadAllText($templatePath)
-    if ($template.IndexOf('__QUORUM_DATA__') -lt 0) { throw 'Report template is missing the data placeholder.' }
-    $html = $template.Replace('__QUORUM_DATA__', $json)
-    Write-QuorumTextFile -Path $htmlPath -Content $html
-    Write-QuorumTextFile -Path $markdownPath -Content (New-QuorumMarkdown $Model)
-    Write-QuorumTextFile -Path $csvPath -Content (New-QuorumCsv $Model)
+    if ($Format -eq 'All') {
+        $htmlPath = Join-QuorumPath $OutputPath 'Quorum-Report.html'
+        $markdownPath = Join-QuorumPath $OutputPath 'Quorum-Summary.md'
+        $csvPath = Join-QuorumPath $OutputPath 'Quorum-Findings.csv'
+        $templatePath = Join-QuorumPath $script:QuorumModuleRoot 'Private' 'report-template.html'
+        $template = [System.IO.File]::ReadAllText($templatePath)
+        if ($template.IndexOf('__QUORUM_DATA__') -lt 0) { throw 'Report template is missing the data placeholder.' }
+        $html = $template.Replace('__QUORUM_DATA__', $json)
+        Write-QuorumTextFile -Path $htmlPath -Content $html
+        Write-QuorumTextFile -Path $markdownPath -Content (New-QuorumMarkdown $Model)
+        Write-QuorumTextFile -Path $csvPath -Content (New-QuorumCsv $Model)
+    }
     Write-QuorumTextFile -Path $jsonPath -Content ($json + "`n")
     if ($null -ne $RedactionMap) {
         $mapPath = Join-QuorumPath $OutputPath 'Quorum-RedactionMap.json'
