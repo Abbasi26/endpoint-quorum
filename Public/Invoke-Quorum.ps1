@@ -485,11 +485,11 @@ function Invoke-Quorum {
         if ($FailOnSeverity) {
             $severityLimit = Get-QuorumSeverityRank $FailOnSeverity
             $over = @($model['findings'] | Where-Object { (Get-QuorumSeverityRank ([string]$_['severity'])) -le $severityLimit })
-            $msg = "Quorum found {0} finding(s) at severity {1} or worse. Threshold: {2}. The report was written to {3}." -f $over.Count, $FailOnSeverity, $FailOnCount, $written.HtmlPath
+            $msg = "Quorum found {0} finding(s) at severity {1} or worse. Threshold: {2}. The report was written to {3}." -f $over.Count, $FailOnSeverity, $FailOnCount, $primaryReport
         }
         else {
             $over = @($model['findings'])
-            $msg = "Quorum found {0} total finding(s). Threshold: {1}. The report was written to {2}." -f $over.Count, $FailOnCount, $written.HtmlPath
+            $msg = "Quorum found {0} total finding(s). Threshold: {1}. The report was written to {2}." -f $over.Count, $FailOnCount, $primaryReport
         }
         if ($over.Count -ge $FailOnCount) {
             throw $msg
