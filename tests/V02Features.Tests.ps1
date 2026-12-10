@@ -296,3 +296,45 @@ condition:
         Test-QuorumRule -Path $dir -Quiet | Should -BeTrue
     }
 }
+
+
+Describe 'JSON report format' {
+    It 'writes just the default JSON document and leaves other result paths empty' {
+        $jsonOut = Join-Path $TestDrive 'json'
+        $allOut = Join-Path $TestDrive 'all'
+        $jsonOnly = Invoke-Quorum -Demo -Format Json -OutputPath $jsonOut 6>$null
+        $all = Invoke-Quorum -Demo -OutputPath $allOut 6>$null
+        ((Get-ChildItem -LiteralPath $jsonOut -File).Name -join ',') | Should -Be 'Quorum-Findings.json'
+        $jsonOnly.HtmlPath | Should -BeNullOrEmpty
+        $jsonOnly.MarkdownPath | Should -BeNullOrEmpty
+        $jsonOnly.CsvPath | Should -BeNullOrEmpty
+        Test-Path -LiteralPath $all.HtmlPath | Should -BeTrue
+        Test-Path -LiteralPath $all.MarkdownPath | Should -BeTrue
+        Test-Path -LiteralPath $all.CsvPath | Should -BeTrue
+        $actual = [System.IO.File]::ReadAllText($jsonOnly.JsonPath) | ConvertFrom-Json
+        $expected = [System.IO.File]::ReadAllText($all.JsonPath) | ConvertFrom-Json
+        $actual.meta.generatedAt = $expected.meta.generatedAt
+        ($actual | ConvertTo-Json -Depth 50) | Should -BeExactly ($expected | ConvertTo-Json -Depth 50)
+    }
+
+    It 'points to the JSON report when a finding threshold is reached' {
+        $out = Join-Path $TestDrive 'gate'
+        { Invoke-Quorum -Demo -Format Json -OutputPath $out -FailOnCount 1 6>$null } |
+            Should -Throw '*Quorum-Findings.json*'
+        Test-Path -LiteralPath (Join-Path $out 'Quorum-Findings.json') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $out 'Quorum-Report.html') | Should -BeFalse
+    }
+
+    It 'keeps the existing private map when redaction is requested and never deletes existing files' {
+        $out = Join-Path $TestDrive 'redacted'
+        $null = New-Item -ItemType Directory -Path $out
+        $existing = Join-Path $out 'Quorum-Report.html'
+        [System.IO.File]::WriteAllText($existing, 'keep')
+        $result = Invoke-Quorum -Demo -Format Json -Redact -OutputPath $out 6>$null
+        $result.HtmlPath | Should -BeNullOrEmpty
+        [System.IO.File]::ReadAllText($existing) | Should -Be 'keep'
+        Test-Path -LiteralPath $result.RedactionMapPath | Should -BeTrue
+        $doc = [System.IO.File]::ReadAllText($result.JsonPath) | ConvertFrom-Json
+        $doc.meta.redacted | Should -BeTrue
+    }
+}
