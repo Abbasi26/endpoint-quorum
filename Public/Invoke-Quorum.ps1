@@ -238,8 +238,25 @@ function Invoke-Quorum {
         $baselineText = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $BaselinePath).ProviderPath)
         try { $baselineDoc = ConvertFrom-Json -InputObject $baselineText }
         catch { throw "Baseline file $BaselinePath is not valid JSON: $(Get-QuorumErrorMessage $_)" }
-        if (-not $baselineDoc.PSObject.Properties['findings'] -or -not ($baselineDoc.findings -is [System.Array])) {
+        if ($baselineDoc -isnot [pscustomobject] -or -not $baselineDoc.PSObject.Properties['findings'] -or
+            $baselineDoc.findings -isnot [System.Array]) {
             throw "Baseline file $BaselinePath does not contain a 'findings' array."
+        }
+        for ($baselineIndex = 0; $baselineIndex -lt $baselineDoc.findings.Count; $baselineIndex++) {
+            $entry = $baselineDoc.findings[$baselineIndex]
+            $ordinal = $baselineIndex + 1
+            if ($entry -isnot [pscustomobject] -or -not $entry.PSObject.Properties['ruleId'] -or
+                $entry.ruleId -isnot [string] -or [string]::IsNullOrWhiteSpace($entry.ruleId)) {
+                throw "Baseline file $BaselinePath finding #${ordinal} must have a non-empty string ruleId."
+            }
+            if (-not $entry.PSObject.Properties['quorumIds'] -or $entry.quorumIds -isnot [System.Array]) {
+                throw "Baseline file $BaselinePath finding #${ordinal} must have a quorumIds array."
+            }
+            foreach ($id in $entry.quorumIds) {
+                if ($id -isnot [string] -or [string]::IsNullOrWhiteSpace($id)) {
+                    throw "Baseline file $BaselinePath finding #${ordinal} has a quorumIds entry that is not a non-empty string."
+                }
+            }
         }
         $baselineFindings = @($baselineDoc.findings)
     }
