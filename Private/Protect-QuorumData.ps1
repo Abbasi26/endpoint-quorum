@@ -175,9 +175,10 @@ function Update-QuorumSecretValue {
         for ($i = 0; $i -lt $Value.Count; $i++) {
             $Value[$i] = Update-QuorumSecretValue $Value[$i] $Plan
         }
-        return $Value
+        # Pipeline enumeration would turn [] into null and [id] into a string.
+        return ,$Value
     }
-    if ($Value -is [System.Collections.IEnumerable]) { return $Value }
+    if ($Value -is [System.Collections.IEnumerable]) { return ,$Value }
     return $Value
 }
 
