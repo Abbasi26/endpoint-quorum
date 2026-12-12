@@ -473,6 +473,16 @@ Describe 'Invoke-Quorum -Demo' {
         { Invoke-Quorum -Demo -TenantId '00000000-0000-0000-0000-000000000000' -OutputPath $script:DemoOut } | Should -Throw '*cannot be combined*'
     }
 
+    It 'preserves empty and singleton arrays used by the interactive report after redaction' {
+        $doc = [System.IO.File]::ReadAllText($script:RedactResult.JsonPath) | ConvertFrom-Json
+        $single = @($doc.findings | Where-Object { @($_.quorumIds).Count -eq 1 })
+        $single.Count | Should -BeGreaterThan 0
+        ($single[0].quorumIds -is [array]) | Should -BeTrue
+        $clear = @($doc.devices | Where-Object { $_.findingRuleIds.Count -eq 0 })
+        $clear.Count | Should -BeGreaterThan 0
+        ($clear[0].findingRuleIds -is [array]) | Should -BeTrue
+    }
+
     It 'pseudonymizes the shared demo report and writes a reversal map' {
         $html = [System.IO.File]::ReadAllText($script:RedactResult.HtmlPath)
         $markdown = [System.IO.File]::ReadAllText($script:RedactResult.MarkdownPath)
