@@ -199,6 +199,11 @@ function ConvertTo-QuorumCsvField {
     param($Value)
     if ($null -eq $Value) { return '' }
     $text = [string]$Value
+    # Quote CSV syntax separately from spreadsheet text interpretation.
+    # Only signed text is escaped; actual numeric columns keep their numeric value.
+    if ($Value -is [string] -and $text -match '^[\s\p{Cc}\p{Cf}]*[=+@\-\uFF1D\uFF0B\uFF20\uFF0D]|^[\t\r\n]') {
+        $text = "'" + $text
+    }
     if ($text.Contains('"') -or $text.Contains(',') -or $text.Contains("`n") -or $text.Contains("`r")) {
         return '"' + $text.Replace('"', '""') + '"'
     }
