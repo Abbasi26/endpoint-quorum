@@ -433,7 +433,9 @@ function New-QuorumIdentityCsv {
     foreach ($finding in @($Findings)) {
         $encoded = New-Object System.Collections.Generic.List[string]
         foreach ($column in $columns) {
-            $encoded.Add((ConvertTo-QuorumCsvField (ConvertTo-QuorumIdentityCell (Get-QuorumProperty $finding $column))))
+            $value = Get-QuorumProperty $finding $column
+            if ($column -ne 'DaysUntilRetirement') { $value = ConvertTo-QuorumIdentityCell $value }
+            $encoded.Add((ConvertTo-QuorumCsvField $value))
         }
         $lines.Add(($encoded -join ','))
     }
