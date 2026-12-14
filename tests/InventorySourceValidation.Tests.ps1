@@ -1,0 +1,29 @@
+BeforeAll {
+    Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'Quorum.psd1') -Force
+}
+
+Describe 'Combined offline inventory source validation' {
+    It 'rejects malformed <Source> inventory before reporting it as collected' -ForEach @(
+        @{ Source = 'intune'; Json = '{"intune":null,"entra":[]}' }
+        @{ Source = 'entra'; Json = '{"intune":[],"entra":{"value":[]}}' }
+        @{ Source = 'defender'; Json = '{"intune":[],"defender":false}' }
+        @{ Source = 'conditionalAccessPolicies'; Json = '{"intune":[],"conditionalAccessPolicies":""}' }
+    ) {
+        $path = Join-Path $TestDrive ($Source + '.json')
+        $out = Join-Path $TestDrive ($Source + '-out')
+        [System.IO.File]::WriteAllText($path, $Json)
+        { Invoke-Quorum -InventoryPath $path -OutputPath $out -Format Json } |
+            Should -Throw "*property $Source must be an array*"
+        Test-Path -LiteralPath $out | Should -BeFalse
+    }
+
+    It 'accepts deliberately empty source arrays' {
+        $path = Join-Path $TestDrive 'empty.json'
+        $out = Join-Path $TestDrive 'empty-out'
+        [System.IO.File]::WriteAllText($path, '{"intune":[],"entra":[],"defender":[],"conditionalAccessPolicies":[]}')
+        $result = Invoke-Quorum -InventoryPath $path -OutputPath $out -Format Json
+        $result.Mode | Should -Be 'Import'
+        $result.DeviceCount | Should -Be 0
+        Test-Path -LiteralPath $result.JsonPath | Should -BeTrue
+    }
+}
