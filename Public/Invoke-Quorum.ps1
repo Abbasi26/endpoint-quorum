@@ -343,6 +343,9 @@ function Invoke-Quorum {
                 if ($null -ne $sourceProperty -and -not ($sourceProperty.Value -is [System.Array])) {
                     throw "Inventory file $InventoryPath property $sourceName must be an array."
                 }
+                if ($null -ne $sourceProperty) {
+                    Assert-QuorumExportItems -Items $sourceProperty.Value -Location "Inventory file $InventoryPath property $sourceName"
+                }
             }
             if ($ConditionalAccessPolicyPath -and $hasPolicySource) {
                 throw 'conditionalAccessPolicies was provided in both -InventoryPath and -ConditionalAccessPolicyPath.'
@@ -612,19 +615,25 @@ function Get-QuorumExportItems {
         throw "Export file $Path must be a JSON array or an API response with a value array."
     }
 
+    Assert-QuorumExportItems -Items $items -Location "Export file $Path"
+    return ,$items
+}
+
+function Assert-QuorumExportItems {
+    param([System.Array]$Items, [string]$Location)
+
     for ($index = 0; $index -lt $items.Count; $index++) {
         $item = $items[$index]
         if ($null -eq $item -or $item -isnot [PSCustomObject]) {
-            throw "Export file $Path item $($index + 1) must be a JSON object."
+            throw "$Location item $($index + 1) must be a JSON object."
         }
         # Catch files that contain whole response pages instead of their records.
         # An ordinary record may have both a top-level ID and an array-valued field.
         $value = $item.PSObject.Properties['value']
         if ($value -and $value.Value -is [System.Array] -and -not $item.PSObject.Properties['id']) {
-            throw "Export file $Path contains nested API page objects. Save all pages as one JSON array of records before importing."
+            throw "$Location contains nested API page objects. Save all pages as one JSON array of records before importing."
         }
     }
-    return ,$items
 }
 
 function Invoke-QuorumCollector {
