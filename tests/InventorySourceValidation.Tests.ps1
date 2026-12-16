@@ -17,6 +17,20 @@ Describe 'Combined offline inventory source validation' {
         Test-Path -LiteralPath $out | Should -BeFalse
     }
 
+    It 'rejects malformed entries in combined <Source> inventory before writing reports' -ForEach @(
+        @{ Source = 'intune'; Json = '{"intune":[{},42]}'; ErrorText = 'item 2 must be a JSON object' }
+        @{ Source = 'entra'; Json = '{"entra":[null]}'; ErrorText = 'item 1 must be a JSON object' }
+        @{ Source = 'defender'; Json = '{"defender":[{"value":[],"@odata.nextLink":"https://example.test/next"}]}'; ErrorText = 'contains nested API page objects' }
+        @{ Source = 'conditionalAccessPolicies'; Json = '{"conditionalAccessPolicies":[false]}'; ErrorText = 'item 1 must be a JSON object' }
+    ) {
+        $path = Join-Path $TestDrive ($Source + '-items.json')
+        $out = Join-Path $TestDrive ($Source + '-items-out')
+        [System.IO.File]::WriteAllText($path, $Json)
+        { Invoke-Quorum -InventoryPath $path -OutputPath $out -Format Json } |
+            Should -Throw "*property $Source $ErrorText*"
+        Test-Path -LiteralPath $out | Should -BeFalse
+    }
+
     It 'accepts deliberately empty source arrays' {
         $path = Join-Path $TestDrive 'empty.json'
         $out = Join-Path $TestDrive 'empty-out'
