@@ -41,3 +41,29 @@ Describe 'Combined offline inventory source validation' {
         Test-Path -LiteralPath $result.JsonPath | Should -BeTrue
     }
 }
+
+Describe 'Combined offline directory and governance validation' {
+    It 'rejects malformed <Source> before reporting it as collected' -ForEach @(
+        @{ Source = 'groups'; Value = 'null'; ErrorText = 'must be an array' }
+        @{ Source = 'administrativeUnits'; Value = '[false]'; ErrorText = 'item 1 must be a JSON object' }
+        @{ Source = 'conditionalAccessPlans'; Value = '{"value":[]}'; ErrorText = 'must be an array' }
+        @{ Source = 'lifecyclePolicies'; Value = '[null]'; ErrorText = 'item 1 must be a JSON object' }
+        @{ Source = 'agentIdentities'; Value = '[{"value":[]}]'; ErrorText = 'contains nested API page objects' }
+    ) {
+        $path = Join-Path $TestDrive ($Source + '.json')
+        $out = Join-Path $TestDrive ($Source + '-out')
+        [System.IO.File]::WriteAllText($path, ('{"intune":[],"' + $Source + '":' + $Value + '}'))
+        { Invoke-Quorum -InventoryPath $path -OutputPath $out -Format Json } |
+            Should -Throw "*property $Source $ErrorText*"
+        Test-Path -LiteralPath $out | Should -BeFalse
+    }
+
+    It 'accepts deliberately empty supplemental arrays' {
+        $path = Join-Path $TestDrive 'supplemental-empty.json'
+        $out = Join-Path $TestDrive 'supplemental-empty-out'
+        [System.IO.File]::WriteAllText($path, '{"intune":[],"groups":[],"administrativeUnits":[],"conditionalAccessPlans":[],"lifecyclePolicies":[],"agentIdentities":[]}')
+        $result = Invoke-Quorum -InventoryPath $path -OutputPath $out -Format Json
+        $result.Mode | Should -Be 'Import'
+        Test-Path -LiteralPath $result.JsonPath | Should -BeTrue
+    }
+}

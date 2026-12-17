@@ -338,7 +338,10 @@ function Invoke-Quorum {
             if (-not $hasDeviceSource -and -not $hasPolicySource) {
                 throw "Inventory file $InventoryPath needs intune, entra, or defender arrays, or a conditionalAccessPolicies array."
             }
-            foreach ($sourceName in @('intune', 'entra', 'defender', 'conditionalAccessPolicies')) {
+            foreach ($sourceName in @(
+                'intune', 'entra', 'defender', 'groups', 'administrativeUnits',
+                'conditionalAccessPlans', 'conditionalAccessPolicies', 'lifecyclePolicies', 'agentIdentities'
+            )) {
                 $sourceProperty = $inventory.PSObject.Properties[$sourceName]
                 if ($null -ne $sourceProperty -and -not ($sourceProperty.Value -is [System.Array])) {
                     throw "Inventory file $InventoryPath property $sourceName must be an array."
