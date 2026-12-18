@@ -630,6 +630,15 @@ function Assert-QuorumExportItems {
         if ($null -eq $item -or $item -isnot [PSCustomObject]) {
             throw "$Location item $($index + 1) must be a JSON object."
         }
+        # A failed Graph capture is not an inventory record. Do not silently
+        # report zero findings when an exported array contains an error envelope.
+        $graphError = $item.PSObject.Properties['error']
+        if ($graphError -and $graphError.Value -is [PSCustomObject] -and -not $item.PSObject.Properties['id']) {
+            $code = $graphError.Value.PSObject.Properties['code']
+            if ($code -and $code.Value -is [string] -and -not [string]::IsNullOrWhiteSpace($code.Value)) {
+                throw "$Location item $($index + 1) is an API error response, not an inventory record. Export the successful response before importing."
+            }
+        }
         # Catch files that contain whole response pages instead of their records.
         # An ordinary record may have both a top-level ID and an array-valued field.
         $value = $item.PSObject.Properties['value']
