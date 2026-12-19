@@ -31,6 +31,38 @@ Describe 'Combined offline inventory source validation' {
         Test-Path -LiteralPath $out | Should -BeFalse
     }
 
+    It 'rejects malformed <Name> inventory text before writing reports' -ForEach @(
+        @{ Name = 'UTF-8'; CodePage = 65001; Invalid = [byte[]]@(0xFF); Preamble = [byte[]]@() }
+        @{ Name = 'UTF-16LE'; CodePage = 1200; Invalid = [byte[]]@(0x00, 0xD8); Preamble = [byte[]]@(0xFF, 0xFE) }
+    ) {
+        $path = Join-Path $TestDrive ($Name + '-malformed.json')
+        $out = Join-Path $TestDrive ($Name + '-malformed-out')
+        $encoding = [Text.Encoding]::GetEncoding($CodePage)
+        $prefix = $encoding.GetBytes('{"intune":[{"deviceName":"')
+        $suffix = $encoding.GetBytes('"}]}')
+        [IO.File]::WriteAllBytes($path, [byte[]]($Preamble + $prefix + $Invalid + $suffix))
+        { Invoke-Quorum -InventoryPath $path -OutputPath $out -Format Json } |
+            Should -Throw '*invalid text encoding*'
+        Test-Path -LiteralPath $out | Should -BeFalse
+    }
+
+    It 'accepts <Name> inventory with its existing BOM' -ForEach @(
+        @{ Name = 'UTF-8'; CodePage = 65001 }
+        @{ Name = 'UTF-16LE'; CodePage = 1200 }
+        @{ Name = 'UTF-16BE'; CodePage = 1201 }
+        @{ Name = 'UTF-32LE'; CodePage = 12000 }
+        @{ Name = 'UTF-32BE'; CodePage = 12001 }
+    ) {
+        $path = Join-Path $TestDrive ($Name + '.json')
+        $out = Join-Path $TestDrive ($Name + '-out')
+        $encoding = [Text.Encoding]::GetEncoding($CodePage)
+        [IO.File]::WriteAllBytes($path, [byte[]]($encoding.GetPreamble() + $encoding.GetBytes('{"intune":[]}')))
+        $result = Invoke-Quorum -InventoryPath $path -OutputPath $out -Format Json
+        $result.Mode | Should -Be 'Import'
+        $result.DeviceCount | Should -Be 0
+        Test-Path -LiteralPath $result.JsonPath | Should -BeTrue
+    }
+
     It 'accepts deliberately empty source arrays' {
         $path = Join-Path $TestDrive 'empty.json'
         $out = Join-Path $TestDrive 'empty-out'

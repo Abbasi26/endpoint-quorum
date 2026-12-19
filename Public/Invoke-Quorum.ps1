@@ -579,10 +579,20 @@ function Read-QuorumExportText {
         $output.Dispose()
         if ($bytes.Length -eq 0) { throw "Export file $Path looks like gzip but decompresses to nothing (truncated or empty archive)." }
     }
-    $stream = New-Object System.IO.MemoryStream(, $bytes)
-    $reader = New-Object System.IO.StreamReader($stream, (New-Object System.Text.UTF8Encoding($false)), $true)
-    try { return $reader.ReadToEnd() }
-    finally { $reader.Dispose() }
+    # Match the previous BOM detection, but do not silently substitute invalid characters.
+    if ($bytes.Length -eq 0) { return '' }
+    $codePage = 65001
+    $offset = 0
+    $prefix = [System.BitConverter]::ToString($bytes, 0, [Math]::Min(4, $bytes.Length))
+    if ($prefix.StartsWith('FF-FE-00-00')) { $codePage = 12000; $offset = 4 }
+    elseif ($prefix.StartsWith('00-00-FE-FF')) { $codePage = 12001; $offset = 4 }
+    elseif ($prefix.StartsWith('EF-BB-BF')) { $offset = 3 }
+    elseif ($prefix.StartsWith('FF-FE')) { $codePage = 1200; $offset = 2 }
+    elseif ($prefix.StartsWith('FE-FF')) { $codePage = 1201; $offset = 2 }
+    $encoding = [System.Text.Encoding]::GetEncoding(
+        $codePage, [System.Text.EncoderFallback]::ExceptionFallback, [System.Text.DecoderFallback]::ExceptionFallback)
+    try { return $encoding.GetString($bytes, $offset, $bytes.Length - $offset) }
+    catch { throw "Export file $Path has invalid text encoding." }
 }
 
 function Read-QuorumExportFile {
