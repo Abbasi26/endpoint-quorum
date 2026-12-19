@@ -99,3 +99,30 @@ Describe 'Combined offline directory and governance validation' {
         Test-Path -LiteralPath $result.JsonPath | Should -BeTrue
     }
 }
+
+Describe 'Offline export size checks' {
+    It 'rejects oversized raw input before writing a report' {
+        $path = Join-Path $TestDrive 'large.json'
+        $out = Join-Path $TestDrive 'large-out'
+        $file = [IO.File]::OpenWrite($path)
+        try { $file.SetLength(268435457) } finally { $file.Dispose() }
+        { Invoke-Quorum -InventoryPath $path -OutputPath $out -Format Json } |
+            Should -Throw '*maximum size*'
+        Test-Path -LiteralPath $out | Should -BeFalse
+    }
+
+    It 'bounds decompression separately from the compressed size' {
+        $path = Join-Path $TestDrive 'compressed.json'
+        $file = [IO.File]::Create($path)
+        $stream = [IO.Compression.GZipStream]::new($file, [IO.Compression.CompressionMode]::Compress)
+        try {
+            $decoded = [Text.Encoding]::UTF8.GetBytes(' ' * 512)
+            $stream.Write($decoded, 0, $decoded.Length)
+        } finally { $stream.Dispose(); $file.Dispose() }
+        (Get-Item -LiteralPath $path).Length | Should -BeLessThan 64
+        InModuleScope Quorum -Parameters @{ InputFile = $path } {
+            param($InputFile)
+            { Read-QuorumExportText -Path $InputFile -MaxBytes 64 } | Should -Throw '*maximum decoded size*'
+        }
+    }
+}

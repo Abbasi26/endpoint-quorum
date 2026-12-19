@@ -566,24 +566,55 @@ function Read-QuorumGovernanceInventory {
 function Read-QuorumExportText {
     # Reads an export as text. A gzip file (magic bytes 1F 8B, for example export.json.gz)
     # is decompressed first, whatever its extension. Encoding is detected from a BOM, else UTF-8.
-    param([Parameter(Mandatory = $true)][string]$Path)
-    $bytes = [System.IO.File]::ReadAllBytes($Path)
-    if ($bytes.Length -ge 2 -and $bytes[0] -eq 0x1F -and $bytes[1] -eq 0x8B) {
-        $compressed = New-Object System.IO.MemoryStream(, $bytes)
-        $gzip = New-Object System.IO.Compression.GZipStream($compressed, [System.IO.Compression.CompressionMode]::Decompress)
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [ValidateRange(1, 268435456)][int64]$MaxBytes = 268435456
+    )
+    $file = [System.IO.File]::OpenRead($Path)
+    try {
+        if ($file.Length -gt $MaxBytes) {
+            throw "Export file $Path exceeds the maximum size of $MaxBytes bytes."
+        }
+        $first = $file.ReadByte()
+        $second = $file.ReadByte()
+        $file.Position = 0
+        $isGzip = $first -eq 0x1F -and $second -eq 0x8B
+        $reader = $file
+        if ($isGzip) {
+            $reader = New-Object System.IO.Compression.GZipStream($file, [System.IO.Compression.CompressionMode]::Decompress)
+        }
         $output = New-Object System.IO.MemoryStream
-        try { $gzip.CopyTo($output) }
-        catch { throw "Export file $Path looks like gzip but cannot be decompressed: $(Get-QuorumErrorMessage $_)" }
-        finally { $gzip.Dispose(); $compressed.Dispose() }
-        $bytes = $output.ToArray()
-        $output.Dispose()
-        if ($bytes.Length -eq 0) { throw "Export file $Path looks like gzip but decompresses to nothing (truncated or empty archive)." }
+        try {
+            $buffer = New-Object byte[] 65536
+            while ($true) {
+                try { $read = $reader.Read($buffer, 0, $buffer.Length) }
+                catch {
+                    if ($isGzip) { throw "Export file $Path looks like gzip but cannot be decompressed: $(Get-QuorumErrorMessage $_)" }
+                    throw
+                }
+                if ($read -eq 0) { break }
+                if (($output.Length + $read) -gt $MaxBytes) {
+                    throw "Export file $Path exceeds the maximum decoded size of $MaxBytes bytes."
+                }
+                $output.Write($buffer, 0, $read)
+            }
+            $length = [int]$output.Length
+            $bytes = $output.GetBuffer()
+        }
+        finally {
+            $output.Dispose()
+            if ($isGzip) { $reader.Dispose() }
+        }
+        if ($isGzip -and $length -eq 0) {
+            throw "Export file $Path looks like gzip but decompresses to nothing (truncated or empty archive)."
+        }
     }
+    finally { $file.Dispose() }
     # Match the previous BOM detection, but do not silently substitute invalid characters.
-    if ($bytes.Length -eq 0) { return '' }
+    if ($length -eq 0) { return '' }
     $codePage = 65001
     $offset = 0
-    $prefix = [System.BitConverter]::ToString($bytes, 0, [Math]::Min(4, $bytes.Length))
+    $prefix = [System.BitConverter]::ToString($bytes, 0, [Math]::Min(4, $length))
     if ($prefix.StartsWith('FF-FE-00-00')) { $codePage = 12000; $offset = 4 }
     elseif ($prefix.StartsWith('00-00-FE-FF')) { $codePage = 12001; $offset = 4 }
     elseif ($prefix.StartsWith('EF-BB-BF')) { $offset = 3 }
@@ -591,7 +622,7 @@ function Read-QuorumExportText {
     elseif ($prefix.StartsWith('FE-FF')) { $codePage = 1201; $offset = 2 }
     $encoding = [System.Text.Encoding]::GetEncoding(
         $codePage, [System.Text.EncoderFallback]::ExceptionFallback, [System.Text.DecoderFallback]::ExceptionFallback)
-    try { return $encoding.GetString($bytes, $offset, $bytes.Length - $offset) }
+    try { return $encoding.GetString($bytes, $offset, $length - $offset) }
     catch { throw "Export file $Path has invalid text encoding." }
 }
 
