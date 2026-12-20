@@ -88,7 +88,7 @@ function Test-QuorumRule {
             elseif ($rule.Subject -eq 'lifecyclePolicy') { $known = $script:QuorumLifecyclePolicyFacts }
             elseif ($rule.Subject -eq 'lifecyclePolicySet') { $known = $script:QuorumLifecyclePolicySetFacts }
             elseif ($rule.Subject -eq 'agentIdentity') { $known = $script:QuorumAgentIdentityFacts }
-            Test-QuorumRuleCondition -Condition $rule.Condition -Parameter $rule.Parameters -Errors $errors -Where 'condition' -Known $known
+            Test-QuorumRuleCondition -Condition $rule.Condition -Parameter $rule.Parameters -Errors $errors -Where 'condition' -Known $known -Warnings $warnings
             if ($rule.GroupBy -and $known -notcontains $rule.GroupBy) {
                 $errors.Add("groupBy uses unknown fact '$($rule.GroupBy)'.")
             }
@@ -118,7 +118,7 @@ function Test-QuorumRule {
 }
 
 function Test-QuorumRuleCondition {
-    param($Condition, $Parameter, $Errors, [string]$Where, $Known)
+    param($Condition, $Parameter, $Errors, [string]$Where, $Known, $Warnings)
     if ($null -eq $Known) { $Known = $script:QuorumKnownFacts }
     if ($null -eq $Condition -or -not ($Condition -is [System.Collections.IDictionary])) {
         $Errors.Add("$Where is not a mapping.")
@@ -130,9 +130,9 @@ function Test-QuorumRuleCondition {
         return
     }
     switch (@($keys)[0]) {
-        'all' { $i = 0; foreach ($item in (ConvertTo-QuorumConditionItems $Condition['all'])) { Test-QuorumRuleCondition $item $Parameter $Errors "$Where.all[$i]" $Known; $i++ } }
-        'any' { $i = 0; foreach ($item in (ConvertTo-QuorumConditionItems $Condition['any'])) { Test-QuorumRuleCondition $item $Parameter $Errors "$Where.any[$i]" $Known; $i++ } }
-        'not' { Test-QuorumRuleCondition $Condition['not'] $Parameter $Errors "$Where.not" $Known }
+        'all' { $i = 0; foreach ($item in (ConvertTo-QuorumConditionItems $Condition['all'])) { Test-QuorumRuleCondition $item $Parameter $Errors "$Where.all[$i]" $Known $Warnings; $i++ } }
+        'any' { $i = 0; foreach ($item in (ConvertTo-QuorumConditionItems $Condition['any'])) { Test-QuorumRuleCondition $item $Parameter $Errors "$Where.any[$i]" $Known $Warnings; $i++ } }
+        'not' { Test-QuorumRuleCondition $Condition['not'] $Parameter $Errors "$Where.not" $Known $Warnings }
         'fact' {
             $name = [string]$Condition['fact']
             if ($Known -notcontains $name) {
@@ -143,6 +143,9 @@ function Test-QuorumRuleCondition {
             if (-not $op) { $Errors.Add("$Where fact '$name' is missing an op.") }
             elseif ($script:QuorumKnownOps -notcontains $op) { $Errors.Add("$Where uses unknown operator '$op'.") }
             if ($Condition.Contains('valueFrom') -and $Condition['valueFrom']) {
+                if ($Condition.Contains('value') -and $null -ne $Warnings) {
+                    $Warnings.Add("$Where fact '$name' sets both value and valueFrom; valueFrom takes precedence.")
+                }
                 $ref = [string]$Condition['valueFrom']
                 if (-not $Parameter.ContainsKey($ref)) { $Errors.Add("$Where references parameter '$ref', which is not defined.") }
             }
