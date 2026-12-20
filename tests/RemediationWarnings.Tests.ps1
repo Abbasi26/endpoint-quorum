@@ -219,3 +219,36 @@ condition:
         { Test-QuorumRule -Path $empty -Quiet } | Should -Throw '*No YAML rules found in*'
     }
 }
+
+Describe 'Test-QuorumRule predicate warnings' {
+    It 'reports nested ambiguity and keeps the rule valid in quiet mode' {
+        $path = Join-Path $script:Work 'ambiguous-predicate.yaml'
+        [System.IO.File]::WriteAllText($path, @'
+id: X304
+title: Example rule
+severity: low
+description: Example observation
+whyItMatters: Example impact
+remediation: Open the access console. Check the policy.
+parameters:
+  baseline: true
+condition:
+  not:
+    fact: intune.present
+    op: eq
+    value: false
+    valueFrom: baseline
+'@)
+        $check = Test-QuorumRule -Path $path
+        $check.Valid | Should -BeTrue
+        @($check.Warnings).Count | Should -Be 1
+        $check.Warnings[0] | Should -Be "condition.not fact 'intune.present' sets both value and valueFrom; valueFrom takes precedence."
+        Test-QuorumRule -Path $path -Quiet | Should -BeTrue
+
+        $yaml = [System.IO.File]::ReadAllText($path)
+        [System.IO.File]::WriteAllText($path, ($yaml -replace '(?m)^    value: false\r?\n', ''))
+        $check = Test-QuorumRule -Path $path
+        $check.Valid | Should -BeTrue
+        @($check.Warnings).Count | Should -Be 0
+    }
+}
