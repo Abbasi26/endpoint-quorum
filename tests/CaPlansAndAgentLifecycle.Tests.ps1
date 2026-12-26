@@ -60,10 +60,26 @@ Describe 'Conditional Access policy plan facts' {
 }
 
 Describe 'Q014 and Q015 Conditional Access policy plans' {
+    It 'rejects incomplete or malformed rule expansions rather than reporting false findings' -ForEach @(
+        @{ Case = 'partial'; Rules = @([ordered]@{ id = 'r1'; state = 'disabled' }); NextLink = 'https://graph.microsoft.com/beta/next'; DeclaredCount = $null; Message = '*rules@odata.nextLink*' }
+        @{ Case = 'invalid-link'; Rules = @([ordered]@{ id = 'r1'; state = 'disabled' }); NextLink = 123; DeclaredCount = $null; Message = '*rules@odata.nextLink*' }
+        @{ Case = 'count-mismatch'; Rules = @([ordered]@{ id = 'r1'; state = 'disabled' }); DeclaredCount = 2; NextLink = $null; Message = '*rules@odata.count*' }
+        @{ Case = 'count-invalid'; Rules = @([ordered]@{ id = 'r1'; state = 'disabled' }); DeclaredCount = 'oops'; NextLink = $null; Message = '*rules@odata.count*' }
+        @{ Case = 'invalid-array'; Rules = [ordered]@{ id = 'r1'; state = 'disabled' }; NextLink = $null; DeclaredCount = $null; Message = '*rules must be a JSON array*' }
+        @{ Case = 'unknown-state'; Rules = @([ordered]@{ id = 'r1'; state = 'future' }); NextLink = $null; DeclaredCount = $null; Message = '*rule state is missing or unsupported*' }
+        @{ Case = 'missing-state'; Rules = @([ordered]@{ id = 'r1' }); NextLink = $null; DeclaredCount = $null; Message = '*rule state is missing or unsupported*' }
+    ) {
+        $plan = [ordered]@{ id = 'test'; displayName = 'Synthetic'; owners = @('owner'); rules = $Rules }
+        if ($null -ne $NextLink) { $plan['rules@odata.nextLink'] = $NextLink }
+        if ($null -ne $DeclaredCount) { $plan['rules@odata.count'] = $DeclaredCount }
+        $path = Write-TestJson ('invalid-' + $Case + '.json') @($plan)
+        { Invoke-Quorum -ConditionalAccessPlanPath $path -RulesPath (Join-Path $script:ModuleRoot 'rules/Q014-ca-plan-no-enforcing-rule.yaml') -OutputPath (Join-Path $script:Work ('invalid-' + $Case)) 6>$null } | Should -Throw -ExpectedMessage $Message
+    }
+
     It 'flags plans with no enforcing rule or no owners, and ignores count-only exports' {
         $plans = Write-TestJson 'plans.json' @{
             value = @(
-                [ordered]@{ id = 'aaaaaaaa-0000-4000-8000-000000000001'; displayName = 'Lab Enforcing'; owners = @('aaaaaaaa-0000-4000-8000-0000000000e1'); rules = @([ordered]@{ id = 'r1'; state = 'enabled' }) }
+                [ordered]@{ id = 'aaaaaaaa-0000-4000-8000-000000000001'; displayName = 'Lab Enforcing'; 'rules@odata.count' = 1; owners = @('aaaaaaaa-0000-4000-8000-0000000000e1'); rules = @([ordered]@{ id = 'r1'; state = 'enabled' }) }
                 [ordered]@{ id = 'aaaaaaaa-0000-4000-8000-000000000002'; displayName = 'Lab No Owners'; owners = @(); rules = @([ordered]@{ id = 'r2'; state = 'enabled' }) }
                 [ordered]@{ id = 'aaaaaaaa-0000-4000-8000-000000000003'; displayName = 'Lab Report Only'; owners = @('aaaaaaaa-0000-4000-8000-0000000000e1'); rules = @([ordered]@{ id = 'r3'; state = 'enabledForReportingButNotEnforced' }) }
                 [ordered]@{ id = 'aaaaaaaa-0000-4000-8000-000000000004'; displayName = 'Lab Empty'; owners = @('aaaaaaaa-0000-4000-8000-0000000000e1'); rules = @() }
