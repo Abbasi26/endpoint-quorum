@@ -61,7 +61,22 @@ function New-QuorumConditionalAccessPlan {
     $enforcing = $null
     $reportOnly = $null
     $disabled = $null
+    # Graph may return an expanded rule collection with its own continuation.
+    # Never conclude that no rule enforces a plan from an incomplete export.
+    $rulesNextLink = Get-QuorumProperty $Raw 'rules@odata.nextLink'
+    if ($null -ne $rulesNextLink -and ($rulesNextLink -isnot [string] -or -not [string]::IsNullOrWhiteSpace($rulesNextLink))) {
+        throw 'Conditional Access plan has incomplete or invalid rules@odata.nextLink metadata. Inline all rule pages as one rules array before importing.'
+    }
     if ($null -ne $Raw -and $Raw.PSObject.Properties['rules']) {
+        if ($Raw.rules -isnot [System.Array]) { throw 'Conditional Access plan rules must be a JSON array.' }
+        Assert-QuorumExportItems -Items $Raw.rules -Location 'Conditional Access plan rules'
+        $rulesCountProperty = $Raw.PSObject.Properties['rules@odata.count']
+        if ($null -ne $rulesCountProperty) {
+            $declaredCount = $rulesCountProperty.Value
+            if (-not (Test-QuorumNumber $declaredCount) -or $declaredCount -ne $Raw.rules.Count) {
+                throw 'Conditional Access plan rules@odata.count is invalid or does not match the inline rules array. Export every rule before importing.'
+            }
+        }
         $rulesExpanded = $true
         $enforcing = 0
         $reportOnly = 0
@@ -73,7 +88,8 @@ function New-QuorumConditionalAccessPlan {
             $state = ConvertTo-QuorumToken (Get-QuorumProperty $rule 'state')
             if ($state -eq 'enabled') { $enforcing++ }
             elseif ($state -eq 'enabledforreportingbutnotenforced') { $reportOnly++ }
-            else { $disabled++ }
+            elseif ($state -eq 'disabled') { $disabled++ }
+            else { throw 'Conditional Access plan rule state is missing or unsupported. Export all rules with their documented state values.' }
         }
         $ruleCount = $n
     }
