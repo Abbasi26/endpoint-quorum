@@ -353,7 +353,12 @@ function Invoke-Quorum {
             if ($ConditionalAccessPolicyPath -and $hasPolicySource) {
                 throw 'conditionalAccessPolicies was provided in both -InventoryPath and -ConditionalAccessPolicyPath.'
             }
-            if ($inventory.PSObject.Properties['asOf'] -and $inventory.asOf) {
+            if ($inventory.PSObject.Properties['asOf']) {
+                # An explicitly supplied invalid reference time is not the same
+                # as an omitted one. Never silently age an old export against now.
+                if ($inventory.asOf -isnot [string] -and $inventory.asOf -isnot [datetime]) {
+                    throw "Inventory file $InventoryPath has an invalid asOf timestamp."
+                }
                 $parsedAsOf = ConvertTo-QuorumDate $inventory.asOf
                 if ($null -eq $parsedAsOf) { throw "Inventory file $InventoryPath has an invalid asOf timestamp." }
                 if ($null -eq $asOfOverride) { $asOf = $parsedAsOf }

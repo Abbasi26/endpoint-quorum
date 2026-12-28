@@ -126,3 +126,44 @@ Describe 'Offline export size checks' {
         }
     }
 }
+
+Describe 'Offline inventory reference time validation' {
+    It 'rejects explicit invalid asOf (<Name>) before replacing reports' -ForEach @(
+        @{ Name = 'false'; Value = 'false' }
+        @{ Name = 'zero'; Value = '0' }
+        @{ Name = 'null'; Value = 'null' }
+        @{ Name = 'empty'; Value = '""' }
+        @{ Name = 'whitespace'; Value = '" "' }
+        @{ Name = 'array'; Value = '["2026-04-15T12:00:00Z"]' }
+        @{ Name = 'object'; Value = '{}' }
+        @{ Name = 'invalid text'; Value = '"not a date"' }
+    ) {
+        $path = Join-Path $TestDrive ($Name + '.json')
+        $out = Join-Path $TestDrive ($Name + '-out')
+        [void](New-Item -ItemType Directory -Path $out)
+        $report = Join-Path $out 'Quorum-Findings.json'
+        [IO.File]::WriteAllText($report, 'previous report')
+        [IO.File]::WriteAllText($path, ('{"intune":[],"asOf":' + $Value + '}'))
+        { Invoke-Quorum -InventoryPath $path -OutputPath $out -Format Json } |
+            Should -Throw '*invalid asOf timestamp*'
+        { Invoke-Quorum -InventoryPath $path -OutputPath $out -Format Json -AsOf ([datetime]'2026-04-15T12:00:00Z') } |
+            Should -Throw '*invalid asOf timestamp*'
+        [IO.File]::ReadAllText($report) | Should -BeExactly 'previous report'
+    }
+
+    It 'retains a valid reference time and an explicit override' {
+        $path = Join-Path $TestDrive 'timestamp.json'
+        [IO.File]::WriteAllText($path, '{"intune":[],"asOf":"2026-04-15T14:00:00+02:00"}')
+        $result = Invoke-Quorum -InventoryPath $path -OutputPath (Join-Path $TestDrive 'timestamp-out') -Format Json
+        ([IO.File]::ReadAllText($result.JsonPath) | ConvertFrom-Json).meta.asOf | Should -Be '2026-04-15 12:00 UTC'
+        $result = Invoke-Quorum -InventoryPath $path -OutputPath (Join-Path $TestDrive 'override-out') -Format Json -AsOf ([datetime]'2026-05-01T10:00:00Z')
+        ([IO.File]::ReadAllText($result.JsonPath) | ConvertFrom-Json).meta.asOf | Should -Be '2026-05-01 10:00 UTC'
+    }
+
+    It 'accepts an omitted reference time and uses the explicit override' {
+        $path = Join-Path $TestDrive 'omitted.json'
+        [IO.File]::WriteAllText($path, '{"intune":[]}')
+        $result = Invoke-Quorum -InventoryPath $path -OutputPath (Join-Path $TestDrive 'omitted-out') -Format Json -AsOf ([datetime]'2026-05-01T10:00:00Z')
+        ([IO.File]::ReadAllText($result.JsonPath) | ConvertFrom-Json).meta.asOf | Should -Be '2026-05-01 10:00 UTC'
+    }
+}
